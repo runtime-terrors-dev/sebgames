@@ -23,3 +23,5 @@ Thumbs.db
 # Build artifacts
 /build
 /dist
+
+/generated/prisma

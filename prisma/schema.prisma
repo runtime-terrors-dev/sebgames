@@ -1,0 +1,143 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String?
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transactions Transaction[]
+
+  @@map("users")
+}
+
+model Admin {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("admins")
+}
+
+model TokoVoucherConfig {
+  id           String   @id @default(cuid())
+  memberCode   String   @unique
+  secretKey    String
+  webhookUrl   String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("tokovoucher_config")
+}
+
+model GameOperator {
+  id              String   @id @default(cuid())
+  tokoVoucherId   String   // ID from TokoVoucher API
+  originalName    String   // Original name from API
+  customName      String?  // Custom name set by admin
+  description     String?  // Custom description
+  instructions    String?  // Custom instructions
+  imageUrl        String?  // Uploaded image URL
+  logoUrl         String?  // Logo from API
+  minCharacters   Int?     // Min characters from API
+  maxCharacters   Int?     // Max characters from API
+  categoryId      String?  // Category ID from API
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  products GameProduct[]
+
+  @@map("game_operators")
+}
+
+model GameProduct {
+  id              String   @id @default(cuid())
+  operatorId      String
+  tokoVoucherId   String   // ID from TokoVoucher API
+  code            String   // Product code from API
+  originalName    String   // Original name from API
+  categoryName    String?  // Category name from API
+  jenisName       String?  // Type name from API
+  price           Float    // Price from API
+  description     String?  // Description from API
+  status          Int      // Status from API (1 = active)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  operator GameOperator @relation(fields: [operatorId], references: [id])
+  transactions Transaction[]
+
+  @@map("game_products")
+}
+
+model Game {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  price       Float
+  category    String
+  imageUrl    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  transactions Transaction[]
+
+  @@map("games")
+}
+
+model Transaction {
+  id           String            @id @default(cuid())
+  userId       String?
+  gameId       String?
+  gameProductId String?
+  refId        String            @unique @default("")
+  trxId        String?
+  productCode  String            @default("")
+  target       String            @default("")
+  serverId     String?
+  amount       Float
+  status       TransactionStatus @default(PENDING)
+  sn           String?
+  message      String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  user User? @relation(fields: [userId], references: [id])
+  game Game? @relation(fields: [gameId], references: [id])
+  gameProduct GameProduct? @relation(fields: [gameProductId], references: [id])
+
+  @@map("transactions")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum TransactionStatus {
+  PENDING
+  SUKSES
+  GAGAL
+  CANCELLED
+}
