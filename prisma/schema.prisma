@@ -16,10 +16,12 @@ model User {
   password  String
   name      String?
   role      Role     @default(USER)
+  isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   transactions Transaction[]
+  wallet      Wallet?
 
   @@map("users")
 }
@@ -65,6 +67,7 @@ model GameOperator {
   updatedAt       DateTime @updatedAt
 
   products GameProduct[]
+  homepageSections HomepageSectionItem[]
 
   @@map("game_operators")
 }
@@ -135,9 +138,74 @@ enum Role {
   ADMIN
 }
 
+model HomepageSection {
+  id          String   @id @default(cuid())
+  name        String   // e.g., "Hot Picks", "New Games", "Trending"
+  title       String   // Display title
+  description String?  // Section description
+  order       Int      // Display order
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items HomepageSectionItem[]
+
+  @@map("homepage_sections")
+}
+
+model HomepageSectionItem {
+  id        String   @id @default(cuid())
+  sectionId String
+  operatorId String
+  order     Int      // Order within the section
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  section  HomepageSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  operator GameOperator    @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+
+  @@unique([sectionId, operatorId])
+  @@map("homepage_section_items")
+}
+
+model Wallet {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  balance   Float    @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions   WalletTransaction[]
+
+  @@map("wallets")
+}
+
+model WalletTransaction {
+  id          String                @id @default(cuid())
+  walletId    String
+  type        WalletTransactionType
+  amount      Float
+  description String?
+  reference   String? // Reference to admin who credited, or transaction ID
+  createdAt   DateTime              @default(now())
+
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@map("wallet_transactions")
+}
+
 enum TransactionStatus {
   PENDING
   SUKSES
   GAGAL
   CANCELLED
+}
+
+enum WalletTransactionType {
+  CREDIT
+  DEBIT
+  REFUND
 }

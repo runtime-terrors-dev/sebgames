@@ -44,6 +44,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
   const sidebarItems = [
     { id: 'overview', name: 'Overview', icon: FaHome, href: '/adminisamazing/dashboard' },
+    { id: 'homepage', name: 'Homepage Content', icon: FaGlobe, href: '/adminisamazing/dashboard/homepage' },
     { id: 'tokovoucher', name: 'TokoVoucher', icon: FaCogs, href: '/adminisamazing/dashboard/tokovoucher' },
     { id: 'users', name: 'Users', icon: FaUsers, href: '/adminisamazing/dashboard/users' },
     { id: 'games', name: 'Games', icon: FaGamepad, href: '/adminisamazing/dashboard/games' },

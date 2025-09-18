@@ -1,13 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { FaSearch, FaTimes, FaBars } from 'react-icons/fa';
+import Link from 'next/link';
+import { FaSearch, FaTimes, FaBars, FaWallet, FaSignOutAlt, FaUser } from 'react-icons/fa';
 import ThemeSwitch from "./ThemeSwitch";
 import { useMobileMenu } from "./MobileMenuContext";
+import { useCustomerAuth } from "./CustomerAuthContext";
 
 export default function Header() {
   const [searchQuery, setSearchQuery] = useState('');
   const { toggleMenu } = useMobileMenu();
+  const { customer, loading, logout } = useCustomerAuth();
 
   return (
     <>
@@ -62,10 +65,52 @@ export default function Header() {
                 <FaSearch className="w-5 h-5" />
               </button>
 
-              {/* Sign In Button */}
-              <button className="bg-purple-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-purple-700 transition-colors">
-                Sign In
-              </button>
+              {/* Authentication Section */}
+              {loading ? (
+                <div className="w-20 h-10 bg-gray-200 rounded-lg animate-pulse"></div>
+              ) : customer ? (
+                <div className="flex items-center space-x-3">
+                  {/* Customer Info */}
+                  <div className="flex items-center space-x-2">
+                    <div className="flex items-center space-x-2 bg-gray-100 px-3 py-2 rounded-lg">
+                      <FaUser className="w-4 h-4 text-gray-600" />
+                      <span className="text-sm font-medium text-gray-700">
+                        {customer.name || customer.email}
+                      </span>
+                    </div>
+                    <div className="flex items-center space-x-2 bg-green-100 px-3 py-2 rounded-lg">
+                      <FaWallet className="w-4 h-4 text-green-600" />
+                      <span className="text-sm font-medium text-green-700">
+                        Rp {customer.wallet?.balance?.toLocaleString() || '0'}
+                      </span>
+                    </div>
+                  </div>
+                  
+                  {/* Dashboard Link */}
+                  <Link
+                    href="/iamareseller/dashboard"
+                    className="bg-blue-600 text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
+                  >
+                    Dashboard
+                  </Link>
+                  
+                  {/* Logout Button */}
+                  <button
+                    onClick={logout}
+                    className="text-gray-600 hover:text-red-600 p-2 transition-colors"
+                    title="Logout"
+                  >
+                    <FaSignOutAlt className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <Link
+                  href="/iamareseller/login"
+                  className="bg-purple-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-purple-700 transition-colors"
+                >
+                  Sign In
+                </Link>
+              )}
 
               {/* Mobile Menu Button */}
               <button

@@ -14,7 +14,9 @@ import {
   FaTimesCircle,
   FaSpinner,
   FaDownload,
-  FaUpload
+  FaUpload,
+  FaWallet,
+  FaDollarSign
 } from 'react-icons/fa';
 
 interface User {
@@ -22,9 +24,15 @@ interface User {
   name: string;
   email: string;
   role: string;
-  status: 'active' | 'inactive' | 'banned';
+  isActive: boolean;
   createdAt: string;
-  lastLogin?: string;
+  wallet?: {
+    id: string;
+    balance: number;
+  };
+  _count: {
+    transactions: number;
+  };
 }
 
 export default function UserManagement() {
@@ -33,6 +41,11 @@ export default function UserManagement() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showCreditModal, setShowCreditModal] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [creditAmount, setCreditAmount] = useState('');
+  const [creditDescription, setCreditDescription] = useState('');
+  const [crediting, setCrediting] = useState(false);
 
   useEffect(() => {
     fetchUsers();
@@ -40,9 +53,16 @@ export default function UserManagement() {
 
   const fetchUsers = async () => {
     try {
-      const response = await fetch('/api/admin/dashboard');
-      const data = await response.json();
-      setUsers(data.recentUsers || []);
+      const token = localStorage.getItem('adminToken');
+      const response = await fetch('/api/admin/customers', {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setUsers(data.customers || []);
+      }
     } catch (error) {
       console.error('Error fetching users:', error);
     } finally {
@@ -53,9 +73,47 @@ export default function UserManagement() {
   const filteredUsers = users.filter(user => {
     const matchesSearch = user.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          user.email.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesFilter = filterStatus === 'all' || user.status === filterStatus;
+    const matchesFilter = filterStatus === 'all' || (filterStatus === 'active' ? user.isActive : !user.isActive);
     return matchesSearch && matchesFilter;
   });
+
+  const handleCreditWallet = async () => {
+    if (!selectedUser || !creditAmount) return;
+
+    try {
+      setCrediting(true);
+      const token = localStorage.getItem('adminToken');
+      const response = await fetch('/api/admin/customers/wallet/credit', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          userId: selectedUser.id,
+          amount: parseFloat(creditAmount),
+          description: creditDescription
+        })
+      });
+
+      if (response.ok) {
+        alert(`Successfully credited Rp ${parseFloat(creditAmount).toLocaleString()} to ${selectedUser.email}`);
+        setShowCreditModal(false);
+        setCreditAmount('');
+        setCreditDescription('');
+        setSelectedUser(null);
+        fetchUsers(); // Refresh the list
+      } else {
+        const error = await response.json();
+        alert(`Error: ${error.error}`);
+      }
+    } catch (error) {
+      console.error('Error crediting wallet:', error);
+      alert('Error crediting wallet. Please try again.');
+    } finally {
+      setCrediting(false);
+    }
+  };
 
   const handleExport = () => {
     const csvContent = [
@@ -64,7 +122,7 @@ export default function UserManagement() {
         user.name || '',
         user.email,
         user.role,
-        user.status,
+        user.isActive ? 'Active' : 'Inactive',
         new Date(user.createdAt).toLocaleDateString()
       ])
     ].map(row => row.join(',')).join('\n');
@@ -156,10 +214,10 @@ export default function UserManagement() {
               <tr>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Role</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wallet Balance</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Transactions</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Last Login</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
               </tr>
             </thead>
@@ -184,34 +242,42 @@ export default function UserManagement() {
                     {user.email}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
-                      {user.role}
-                    </span>
+                    <div className="flex items-center space-x-2">
+                      <FaWallet className="w-4 h-4 text-gray-400" />
+                      <span className="text-sm font-medium text-gray-900">
+                        Rp {user.wallet?.balance?.toLocaleString() || '0'}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    {user._count.transactions}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                      user.status === 'active'
+                      user.isActive
                         ? 'bg-green-100 text-green-800'
-                        : user.status === 'inactive'
-                        ? 'bg-yellow-100 text-yellow-800'
                         : 'bg-red-100 text-red-800'
                     }`}>
-                      {user.status}
+                      {user.isActive ? 'Active' : 'Inactive'}
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {new Date(user.createdAt).toLocaleDateString()}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {user.lastLogin ? new Date(user.lastLogin).toLocaleDateString() : 'Never'}
-                  </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                     <div className="flex items-center space-x-2">
+                      <button 
+                        onClick={() => {
+                          setSelectedUser(user);
+                          setShowCreditModal(true);
+                        }}
+                        className="text-green-600 hover:text-green-900"
+                        title="Credit Wallet"
+                      >
+                        <FaDollarSign />
+                      </button>
                       <button className="text-blue-600 hover:text-blue-900">
                         <FaEye />
-                      </button>
-                      <button className="text-green-600 hover:text-green-900">
-                        <FaEdit />
                       </button>
                       <button className="text-red-600 hover:text-red-900">
                         <FaTrash />
@@ -264,6 +330,83 @@ export default function UserManagement() {
               </button>
               <button className="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700">
                 Add User
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Credit Wallet Modal */}
+      {showCreditModal && selectedUser && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md shadow-xl">
+            <h3 className="text-lg font-bold text-gray-900 mb-4">
+              Credit Wallet - {selectedUser.email}
+            </h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Current Balance
+                </label>
+                <div className="px-3 py-2 bg-gray-100 rounded-md text-sm">
+                  Rp {selectedUser.wallet?.balance?.toLocaleString() || '0'}
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Credit Amount *
+                </label>
+                <input
+                  type="number"
+                  value={creditAmount}
+                  onChange={(e) => setCreditAmount(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  placeholder="Enter amount to credit"
+                  min="0"
+                  step="0.01"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Description (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={creditDescription}
+                  onChange={(e) => setCreditDescription(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  placeholder="Reason for credit"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end space-x-3 mt-6">
+              <button
+                onClick={() => {
+                  setShowCreditModal(false);
+                  setSelectedUser(null);
+                  setCreditAmount('');
+                  setCreditDescription('');
+                }}
+                className="px-4 py-2 text-gray-700 bg-gray-200 rounded-md hover:bg-gray-300"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleCreditWallet}
+                disabled={crediting || !creditAmount || parseFloat(creditAmount) <= 0}
+                className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:bg-gray-400 flex items-center space-x-2"
+              >
+                {crediting ? (
+                  <>
+                    <FaSpinner className="animate-spin w-4 h-4" />
+                    <span>Crediting...</span>
+                  </>
+                ) : (
+                  <>
+                    <FaDollarSign className="w-4 h-4" />
+                    <span>Credit Wallet</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

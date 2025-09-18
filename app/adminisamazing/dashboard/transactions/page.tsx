@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { 
   FaDollarSign, 
   FaSpinner, 
@@ -11,7 +11,10 @@ import {
   FaTimes,
   FaClock,
   FaDownload,
-  FaRedo
+  FaRedo,
+  FaSync,
+  FaPlay,
+  FaPause
 } from 'react-icons/fa';
 
 interface Transaction {
@@ -46,6 +49,10 @@ export default function TransactionManagement() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [refreshing, setRefreshing] = useState(false);
+  const [autoUpdate, setAutoUpdate] = useState(false);
+  const [autoUpdateInterval, setAutoUpdateInterval] = useState(30); // seconds
+  const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
+  const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
   const statusOptions = [
     { value: 'all', label: 'All Status' },
@@ -88,6 +95,55 @@ export default function TransactionManagement() {
     setRefreshing(true);
     await fetchTransactions();
     setRefreshing(false);
+  };
+
+  const autoUpdateTransactions = async () => {
+    try {
+      const token = localStorage.getItem('adminToken');
+      const response = await fetch('/api/admin/transactions/auto-update', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        console.log('Auto-update result:', data);
+        setLastUpdate(new Date());
+        // Refresh the transaction list after auto-update
+        await fetchTransactions();
+      }
+    } catch (error) {
+      console.error('Error in auto-update:', error);
+    }
+  };
+
+  const toggleAutoUpdate = () => {
+    if (autoUpdate) {
+      // Stop auto-update
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      setAutoUpdate(false);
+    } else {
+      // Start auto-update
+      setAutoUpdate(true);
+      // Run immediately
+      autoUpdateTransactions();
+      // Then set interval
+      intervalRef.current = setInterval(autoUpdateTransactions, autoUpdateInterval * 1000);
+    }
+  };
+
+  const updateInterval = (newInterval: number) => {
+    setAutoUpdateInterval(newInterval);
+    if (autoUpdate && intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = setInterval(autoUpdateTransactions, newInterval * 1000);
+    }
   };
 
   const checkTransactionStatus = async (refId: string) => {
@@ -175,6 +231,15 @@ export default function TransactionManagement() {
     fetchTransactions();
   }, [currentPage, statusFilter]);
 
+  // Cleanup interval on unmount
+  useEffect(() => {
+    return () => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+      }
+    };
+  }, []);
+
   const filteredTransactions = transactions.filter(transaction => {
     const matchesSearch = 
       transaction.refId.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -204,6 +269,11 @@ export default function TransactionManagement() {
           <div>
             <h1 className="text-2xl font-bold text-gray-900 mb-2">Transaction Management</h1>
             <p className="text-gray-600">View and manage all transactions</p>
+            {lastUpdate && (
+              <p className="text-sm text-gray-500 mt-1">
+                Last auto-update: {lastUpdate.toLocaleTimeString()}
+              </p>
+            )}
           </div>
           <div className="flex items-center space-x-3">
             <button
@@ -221,6 +291,47 @@ export default function TransactionManagement() {
               <FaRedo className={refreshing ? 'animate-spin' : ''} />
               <span>Refresh</span>
             </button>
+          </div>
+        </div>
+        
+        {/* Auto-Update Controls */}
+        <div className="mt-4 pt-4 border-t border-gray-200">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-4">
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={toggleAutoUpdate}
+                  className={`px-4 py-2 rounded-lg flex items-center space-x-2 ${
+                    autoUpdate 
+                      ? 'bg-red-600 text-white hover:bg-red-700' 
+                      : 'bg-green-600 text-white hover:bg-green-700'
+                  }`}
+                >
+                  {autoUpdate ? <FaPause /> : <FaPlay />}
+                  <span>{autoUpdate ? 'Stop Auto-Update' : 'Start Auto-Update'}</span>
+                </button>
+                {autoUpdate && (
+                  <div className="flex items-center space-x-2">
+                    <FaSync className="w-4 h-4 text-green-600 animate-spin" />
+                    <span className="text-sm text-green-600 font-medium">Auto-updating every {autoUpdateInterval}s</span>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center space-x-2">
+              <label className="text-sm text-gray-600">Update interval:</label>
+              <select
+                value={autoUpdateInterval}
+                onChange={(e) => updateInterval(Number(e.target.value))}
+                className="px-3 py-1 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                disabled={autoUpdate}
+              >
+                <option value={10}>10 seconds</option>
+                <option value={30}>30 seconds</option>
+                <option value={60}>1 minute</option>
+                <option value={300}>5 minutes</option>
+              </select>
+            </div>
           </div>
         </div>
       </div>
@@ -327,6 +438,9 @@ export default function TransactionManagement() {
                       <span className={`px-2 py-1 text-xs rounded-full ${getStatusColor(transaction.status)}`}>
                         {transaction.status}
                       </span>
+                      {autoUpdate && transaction.status === 'PENDING' && (
+                        <FaSync className="w-3 h-3 text-blue-500 animate-spin" title="Auto-updating..." />
+                      )}
                     </div>
                     {transaction.sn && (
                       <div className="text-xs text-gray-500 mt-1">
