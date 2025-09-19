@@ -10,6 +10,57 @@ import {
   FaDollarSign
 } from 'react-icons/fa';
 
+interface TransactionAmountProps {
+  amount: number;
+  type: string;
+}
+
+function TransactionAmount({ amount, type }: TransactionAmountProps) {
+  const [convertedAmount, setConvertedAmount] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchConversion = async () => {
+      try {
+        const response = await fetch(`/api/currency/convert?amount=${Math.abs(amount)}&currency=IDR`);
+        if (response.ok) {
+          const data = await response.json();
+          const prefix = type === 'CREDIT' ? '+' : type === 'DEBIT' ? '-' : '';
+          setConvertedAmount(`${prefix}${data.display.dual}`); // This now returns PHP-only format
+        } else {
+          const prefix = type === 'CREDIT' ? '+' : type === 'DEBIT' ? '-' : '';
+          const phpAmount = (Math.abs(amount) * 0.0035).toFixed(2);
+          setConvertedAmount(`${prefix}₱ ${phpAmount}`);
+        }
+      } catch (error) {
+        console.error('Error converting currency:', error);
+        const prefix = type === 'CREDIT' ? '+' : type === 'DEBIT' ? '-' : '';
+        const phpAmount = (Math.abs(amount) * 0.0035).toFixed(2);
+        setConvertedAmount(`${prefix}₱ ${phpAmount}`);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchConversion();
+  }, [amount, type]);
+
+  if (loading) {
+    return (
+      <div className="text-sm font-medium text-gray-900">
+        <FaSpinner className="animate-spin inline w-3 h-3 mr-1" />
+        Loading...
+      </div>
+    );
+  }
+
+  return (
+    <div className="text-sm font-medium text-gray-900">
+      {convertedAmount}
+    </div>
+  );
+}
+
 interface WalletData {
   id: string;
   balance: number;
@@ -24,9 +75,18 @@ interface WalletData {
   }[];
 }
 
+interface CurrencyDisplay {
+  idr: string;
+  php: string;
+  dual: string;
+  rate: number;
+  lastUpdated: string;
+}
+
 export default function CustomerWallet() {
   const [wallet, setWallet] = useState<WalletData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [currencyDisplay, setCurrencyDisplay] = useState<CurrencyDisplay | null>(null);
 
   useEffect(() => {
     const fetchWalletData = async () => {
@@ -35,6 +95,19 @@ export default function CustomerWallet() {
         if (response.ok) {
           const walletData = await response.json();
           setWallet(walletData);
+          
+          // Fetch currency conversion for balance
+          if (walletData.balance > 0) {
+            try {
+              const currencyResponse = await fetch(`/api/currency/convert?amount=${walletData.balance}&currency=IDR`);
+              if (currencyResponse.ok) {
+                const currencyData = await currencyResponse.json();
+                setCurrencyDisplay(currencyData.display);
+              }
+            } catch (error) {
+              console.error('Currency conversion error:', error);
+            }
+          }
         }
       } catch (error) {
         console.error('Error fetching wallet data:', error);
@@ -77,6 +150,24 @@ export default function CustomerWallet() {
     return `${prefix}Rp ${Math.abs(amount).toLocaleString()}`;
   };
 
+  const formatAmountWithConversion = async (amount: number, type: string) => {
+    const prefix = type === 'CREDIT' ? '+' : type === 'DEBIT' ? '-' : '';
+    const idrAmount = `${prefix}Rp ${Math.abs(amount).toLocaleString()}`;
+    
+    try {
+      const response = await fetch(`/api/currency/convert?amount=${Math.abs(amount)}&currency=IDR`);
+      if (response.ok) {
+        const data = await response.json();
+        const phpAmount = `₱${data.display.php.split('₱')[1]}`;
+        return `${idrAmount} (${phpAmount})`;
+      }
+    } catch (error) {
+      console.error('Error converting currency:', error);
+    }
+    
+    return idrAmount;
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -108,8 +199,17 @@ export default function CustomerWallet() {
             <p className="text-blue-100">Manage your account balance</p>
           </div>
           <div className="text-right">
-            <p className="text-3xl font-bold">Rp {wallet.balance.toLocaleString()}</p>
+            {currencyDisplay ? (
+              <p className="text-3xl font-bold">{currencyDisplay.dual}</p>
+            ) : (
+              <p className="text-3xl font-bold">₱ {(wallet.balance * 0.0035).toFixed(2)}</p>
+            )}
             <p className="text-blue-100 text-sm">Available Balance</p>
+            {currencyDisplay && (
+              <p className="text-blue-100 text-xs">
+                Rate: 1 IDR = {currencyDisplay.rate.toFixed(6)} PHP
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -181,9 +281,9 @@ export default function CustomerWallet() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className={`text-sm font-medium ${getTransactionColor(transaction.type)}`}>
-                      {formatAmount(transaction.amount, transaction.type)}
-                    </p>
+                    <div className={`${getTransactionColor(transaction.type)}`}>
+                      <TransactionAmount amount={transaction.amount} type={transaction.type} />
+                    </div>
                     <p className="text-xs text-gray-500 capitalize">
                       {transaction.type.toLowerCase()}
                     </p>

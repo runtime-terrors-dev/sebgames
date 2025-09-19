@@ -4,6 +4,40 @@ import { useState, useEffect } from 'react';
 import { FaGamepad, FaSpinner, FaTimes, FaDollarSign, FaCheck, FaClock, FaExclamationTriangle, FaSignInAlt } from 'react-icons/fa';
 import { useCustomerAuth } from './CustomerAuthContext';
 
+interface ProductPriceProps {
+  price: number;
+}
+
+function ProductPrice({ price }: ProductPriceProps) {
+  const [convertedAmount, setConvertedAmount] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchConversion = async () => {
+      try {
+        const response = await fetch(`/api/currency/convert?amount=${price}&currency=IDR`);
+        if (response.ok) {
+          const data = await response.json();
+          setConvertedAmount(data.display.dual); // This now returns PHP-only format
+        }
+      } catch (error) {
+        console.error('Error converting currency:', error);
+        setConvertedAmount(`₱ ${(price * 0.0035).toFixed(2)}`);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchConversion();
+  }, [price]);
+
+  if (loading) {
+    return <FaSpinner className="animate-spin inline w-3 h-3 mr-1" />;
+  }
+
+  return <span className="text-lg font-bold text-blue-600">{convertedAmount}</span>;
+}
+
 interface GameOperator {
   id: string;
   customName?: string;
@@ -21,6 +55,10 @@ interface GameProduct {
   price: number;
   status: number;
   description?: string;
+  displayName?: string;
+  displayPrice?: number;
+  hasOverride?: boolean;
+  marginPercentage?: number;
 }
 
 interface TransactionForm {
@@ -84,10 +122,11 @@ export default function ManagedHomepageSections() {
     setLoadingProducts(true);
     
     try {
-      const response = await fetch(`/api/admin/game-operators/${operator.id}/products`);
+      // Use the new homepage API that includes overrides and visibility filtering
+      const response = await fetch(`/api/products/homepage?operatorId=${operator.id}`);
       if (response.ok) {
         const data = await response.json();
-        setProducts(data);
+        setProducts(data.products);
       } else {
         console.error('Failed to fetch products');
         setProducts([]);
@@ -134,7 +173,7 @@ export default function ManagedHomepageSections() {
           productCode: selectedProduct.code,
           playerId: transactionForm.playerId.trim(),
           serverId: transactionForm.serverId.trim() || '',
-          amount: selectedProduct.price
+          amount: selectedProduct.displayPrice || selectedProduct.price
         })
       });
 
@@ -334,9 +373,12 @@ export default function ManagedHomepageSections() {
                     >
                       <div className="flex items-center justify-between mb-2">
                         <h4 className="font-medium text-gray-900 line-clamp-2">
-                          {product.originalName}
+                          {product.displayName || product.originalName}
                         </h4>
                         <div className="flex items-center space-x-1">
+                          {product.hasOverride && (
+                            <div className="w-2 h-2 bg-blue-500 rounded-full" title="Custom pricing applied" />
+                          )}
                           {product.status === 1 ? (
                             <FaCheck className="w-4 h-4 text-green-500" />
                           ) : (
@@ -353,9 +395,7 @@ export default function ManagedHomepageSections() {
                       </div>
                       
                       <div className="flex items-center justify-between">
-                        <span className="text-lg font-bold text-blue-600">
-                          Rp {product.price.toLocaleString()}
-                        </span>
+                        <ProductPrice price={product.displayPrice || product.price} />
                         <button
                           disabled={product.status !== 1}
                           onClick={() => handleProductClick(product)}

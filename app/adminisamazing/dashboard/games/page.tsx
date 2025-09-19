@@ -17,7 +17,10 @@ import {
   FaDollarSign,
   FaTimes,
   FaCheck,
-  FaExternalLinkAlt
+  FaExternalLinkAlt,
+  FaSave,
+  FaUndo,
+  FaEyeSlash
 } from 'react-icons/fa';
 
 interface GameOperator {
@@ -52,6 +55,28 @@ interface GameProduct {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+interface ProductOverride {
+  id: string;
+  productId: string;
+  productCode: string;
+  operatorId: string;
+  customName?: string;
+  customPrice?: number;
+  isVisible: boolean;
+  originalPrice: number;
+  originalName: string;
+  marginAmount?: number;
+  marginPercentage?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ProductEditForm {
+  customName: string;
+  customPrice: string;
+  isVisible: boolean;
 }
 
 interface Game {
@@ -90,6 +115,22 @@ export default function GameManagement() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [operatorToDelete, setOperatorToDelete] = useState<GameOperator | null>(null);
   const [loadingProducts, setLoadingProducts] = useState<string | null>(null);
+  
+  // Product override states
+  const [productOverrides, setProductOverrides] = useState<ProductOverride[]>([]);
+  const [showEditProductModal, setShowEditProductModal] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<GameProduct | null>(null);
+  const [editingOverride, setEditingOverride] = useState<ProductOverride | null>(null);
+  const [productEditForm, setProductEditForm] = useState<ProductEditForm>({
+    customName: '',
+    customPrice: '',
+    isVisible: true
+  });
+  const [savingProductOverride, setSavingProductOverride] = useState(false);
+  
+  // Bulk action states
+  const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set());
+  const [bulkActionLoading, setBulkActionLoading] = useState(false);
   
   // Transaction states
   const [showTransactionModal, setShowTransactionModal] = useState(false);
@@ -209,22 +250,6 @@ export default function GameManagement() {
     }
   };
 
-  const loadOperatorProducts = async (operatorId: string) => {
-    try {
-      const token = localStorage.getItem('adminToken');
-      const response = await fetch(`/api/admin/game-operators/${operatorId}/products`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      const data = await response.json();
-      setOperatorProducts(data);
-      setSelectedOperatorId(operatorId);
-      setShowProductsModal(true);
-    } catch (error) {
-      console.error('Error loading operator products:', error);
-    }
-  };
 
   const uploadImage = async (file: File) => {
     const formData = new FormData();
@@ -425,6 +450,214 @@ export default function GameManagement() {
       alert('Error processing transaction. Please try again.');
     } finally {
       setProcessingTransaction(false);
+    }
+  };
+
+  // Product override functions
+  const fetchProductOverrides = async (operatorId: string) => {
+    try {
+      const token = localStorage.getItem('adminToken');
+      const response = await fetch(`/api/admin/product-overrides?operatorId=${operatorId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      
+      if (response.ok) {
+        const overrides = await response.json();
+        setProductOverrides(overrides);
+      }
+    } catch (error) {
+      console.error('Error fetching product overrides:', error);
+    }
+  };
+
+  const openProductEditModal = (product: GameProduct, override: ProductOverride | null) => {
+    setEditingProduct(product);
+    setEditingOverride(override);
+    
+    // Pre-populate form with override data or defaults
+    setProductEditForm({
+      customName: override?.customName || product.originalName,
+      customPrice: override?.customPrice?.toString() || product.price.toString(),
+      isVisible: override?.isVisible ?? true
+    });
+    
+    setShowEditProductModal(true);
+  };
+
+  const saveProductOverride = async () => {
+    if (!editingProduct) return;
+    
+    setSavingProductOverride(true);
+    try {
+      const token = localStorage.getItem('adminToken');
+      const customPrice = parseFloat(productEditForm.customPrice);
+      
+      const response = await fetch('/api/admin/product-overrides', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          productId: editingProduct.id,
+          productCode: editingProduct.code,
+          operatorId: editingProduct.operatorId,
+          customName: productEditForm.customName !== editingProduct.originalName ? productEditForm.customName : null,
+          customPrice: customPrice !== editingProduct.price ? customPrice : null,
+          isVisible: productEditForm.isVisible,
+          originalPrice: editingProduct.price,
+          originalName: editingProduct.originalName
+        })
+      });
+
+      if (response.ok) {
+        alert('Product settings saved successfully!');
+        setShowEditProductModal(false);
+        // Refresh product overrides
+        await fetchProductOverrides(editingProduct.operatorId);
+      } else {
+        alert('Failed to save product settings');
+      }
+    } catch (error) {
+      console.error('Error saving product override:', error);
+      alert('Error saving product settings');
+    } finally {
+      setSavingProductOverride(false);
+    }
+  };
+
+  const resetProductOverride = async () => {
+    if (!editingProduct) return;
+    
+    try {
+      const token = localStorage.getItem('adminToken');
+      const response = await fetch(`/api/admin/product-overrides?productId=${editingProduct.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (response.ok) {
+        alert('Product settings reset to original!');
+        setShowEditProductModal(false);
+        // Refresh product overrides
+        await fetchProductOverrides(editingProduct.operatorId);
+      } else {
+        alert('Failed to reset product settings');
+      }
+    } catch (error) {
+      console.error('Error resetting product override:', error);
+      alert('Error resetting product settings');
+    }
+  };
+
+  const getMarginInfo = (originalPrice: number, customPrice: number) => {
+    const margin = customPrice - originalPrice;
+    const marginPercentage = ((margin / originalPrice) * 100);
+    return { margin, marginPercentage };
+  };
+
+  const loadOperatorProducts = async (operatorId: string) => {
+    try {
+      const token = localStorage.getItem('adminToken');
+      const response = await fetch(`/api/admin/game-operators/${operatorId}/products`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      
+      if (response.ok) {
+        const products = await response.json();
+        setOperatorProducts(products);
+        setSelectedOperatorId(operatorId);
+        setShowProductsModal(true);
+        
+        // Reset selection when loading new products
+        setSelectedProducts(new Set());
+        
+        // Also fetch product overrides for this operator
+        await fetchProductOverrides(operatorId);
+      } else {
+        alert('Failed to load products');
+      }
+    } catch (error) {
+      console.error('Error loading operator products:', error);
+      alert('Error loading products');
+    }
+  };
+
+  // Bulk action functions
+  const toggleProductSelection = (productId: string) => {
+    const newSelected = new Set(selectedProducts);
+    if (newSelected.has(productId)) {
+      newSelected.delete(productId);
+    } else {
+      newSelected.add(productId);
+    }
+    setSelectedProducts(newSelected);
+  };
+
+  const selectAllProducts = () => {
+    const allProductIds = new Set(operatorProducts.map(product => product.id));
+    setSelectedProducts(allProductIds);
+  };
+
+  const deselectAllProducts = () => {
+    setSelectedProducts(new Set());
+  };
+
+  const bulkUpdateVisibility = async (isVisible: boolean) => {
+    if (selectedProducts.size === 0) {
+      alert('Please select at least one product');
+      return;
+    }
+
+    setBulkActionLoading(true);
+    try {
+      const token = localStorage.getItem('adminToken');
+      const promises = Array.from(selectedProducts).map(async (productId) => {
+        const product = operatorProducts.find(p => p.id === productId);
+        const override = productOverrides.find(o => o.productId === productId);
+        
+        if (!product) return;
+
+        return fetch('/api/admin/product-overrides', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            productId: product.id,
+            productCode: product.code,
+            operatorId: product.operatorId,
+            customName: override?.customName || null,
+            customPrice: override?.customPrice || null,
+            isVisible: isVisible,
+            originalPrice: product.price,
+            originalName: product.originalName
+          })
+        });
+      });
+
+      await Promise.all(promises);
+      
+      alert(`Successfully ${isVisible ? 'showed' : 'hid'} ${selectedProducts.size} products on homepage`);
+      
+      // Refresh product overrides and clear selection
+      if (selectedOperatorId) {
+        await fetchProductOverrides(selectedOperatorId);
+      }
+      setSelectedProducts(new Set());
+      
+    } catch (error) {
+      console.error('Error updating product visibility:', error);
+      alert('Error updating product visibility');
+    } finally {
+      setBulkActionLoading(false);
     }
   };
 
@@ -834,44 +1067,213 @@ export default function GameManagement() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {operatorProducts.map((product) => (
-                <div key={product.id} className="border border-gray-200 rounded-lg p-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="font-semibold text-gray-900">{product.originalName}</h4>
-                    <span className="text-sm text-gray-500">{product.code}</span>
-                  </div>
-                  <div className="text-sm text-gray-600 mb-2">
-                    <div>Category: {product.categoryName}</div>
-                    <div>Type: {product.jenisName}</div>
-                    <div>Price: Rp {product.price.toLocaleString()}</div>
-                  </div>
-                  {product.description && (
-                    <p className="text-xs text-gray-500 mb-3">{product.description}</p>
-                  )}
-                  <div className="flex items-center justify-between">
-                    <span className={`px-2 py-1 text-xs rounded-full ${
-                      product.status === 1 ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                    }`}>
-                      {product.status === 1 ? 'Active' : 'Inactive'}
+            {/* Bulk Actions Header */}
+            <div className="bg-gray-50 rounded-lg p-4 mb-4 border border-gray-200">
+              <div className="flex items-center justify-between flex-wrap gap-4">
+                <div className="flex items-center space-x-4">
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      checked={selectedProducts.size === operatorProducts.length && operatorProducts.length > 0}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          selectAllProducts();
+                        } else {
+                          deselectAllProducts();
+                        }
+                      }}
+                      className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-sm font-medium text-gray-700">
+                      Select All ({selectedProducts.size} of {operatorProducts.length} selected)
                     </span>
+                  </div>
+                  
+                  {/* Visibility Summary */}
+                  <div className="flex items-center space-x-3 text-xs">
+                    <div className="flex items-center space-x-1">
+                      <FaEye className="w-3 h-3 text-green-600" />
+                      <span className="text-green-700 font-medium">
+                        {productOverrides.filter(o => o.isVisible).length} Visible
+                      </span>
+                    </div>
+                    <div className="flex items-center space-x-1">
+                      <FaEyeSlash className="w-3 h-3 text-red-600" />
+                      <span className="text-red-700 font-medium">
+                        {productOverrides.filter(o => !o.isVisible).length} Hidden
+                      </span>
+                    </div>
+                    <span className="text-gray-500">
+                      ({operatorProducts.length - productOverrides.length} Default)
+                    </span>
+                  </div>
+                  
+                  {selectedProducts.size > 0 && (
                     <div className="flex items-center space-x-2">
-                      <button 
-                        onClick={() => openTransactionModal(product)}
-                        disabled={product.status !== 1}
-                        className={`px-3 py-1 text-xs rounded-md flex items-center space-x-1 ${
-                          product.status === 1 
-                            ? 'bg-blue-600 text-white hover:bg-blue-700' 
-                            : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                        }`}
+                      <button
+                        onClick={deselectAllProducts}
+                        className="text-sm text-blue-600 hover:text-blue-800"
                       >
-                        <FaDollarSign className="w-3 h-3" />
-                        <span>Buy</span>
+                        Clear Selection
                       </button>
                     </div>
+                  )}
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  {selectedProducts.size > 0 && (
+                    <>
+                      <span className="text-sm text-gray-600 mr-2">Bulk Actions:</span>
+                      <button
+                        onClick={() => bulkUpdateVisibility(true)}
+                        disabled={bulkActionLoading}
+                        className="px-3 py-1 bg-green-600 text-white text-sm rounded-md hover:bg-green-700 disabled:bg-gray-400 flex items-center space-x-1"
+                      >
+                        {bulkActionLoading ? (
+                          <FaSpinner className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <FaEye className="w-3 h-3" />
+                        )}
+                        <span>Show Selected</span>
+                      </button>
+                      <button
+                        onClick={() => bulkUpdateVisibility(false)}
+                        disabled={bulkActionLoading}
+                        className="px-3 py-1 bg-red-600 text-white text-sm rounded-md hover:bg-red-700 disabled:bg-gray-400 flex items-center space-x-1"
+                      >
+                        {bulkActionLoading ? (
+                          <FaSpinner className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <FaEyeSlash className="w-3 h-3" />
+                        )}
+                        <span>Hide Selected</span>
+                      </button>
+                    </>
+                  )}
+                  
+                  {/* Quick Actions */}
+                  <div className="border-l border-gray-300 pl-2 ml-2">
+                    <span className="text-xs text-gray-500 mr-2">Quick:</span>
+                    <button
+                      onClick={() => {
+                        selectAllProducts();
+                        setTimeout(() => bulkUpdateVisibility(true), 100);
+                      }}
+                      disabled={bulkActionLoading}
+                      className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded hover:bg-green-200 disabled:bg-gray-100 mr-1"
+                    >
+                      Show All
+                    </button>
+                    <button
+                      onClick={() => {
+                        selectAllProducts();
+                        setTimeout(() => bulkUpdateVisibility(false), 100);
+                      }}
+                      disabled={bulkActionLoading}
+                      className="px-2 py-1 bg-red-100 text-red-700 text-xs rounded hover:bg-red-200 disabled:bg-gray-100"
+                    >
+                      Hide All
+                    </button>
                   </div>
                 </div>
-              ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {operatorProducts.map((product) => {
+                const override = productOverrides.find(o => o.productId === product.id);
+                const displayName = override?.customName || product.originalName;
+                const displayPrice = override?.customPrice || product.price;
+                const hasOverride = Boolean(override);
+                
+                return (
+                  <div key={product.id} className={`border rounded-lg p-4 relative ${
+                    hasOverride ? 'border-blue-300 bg-blue-50' : 'border-gray-200'
+                  } ${selectedProducts.has(product.id) ? 'ring-2 ring-blue-500 ring-opacity-50' : ''}`}>
+                    {/* Selection checkbox */}
+                    <div className="absolute top-2 left-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedProducts.has(product.id)}
+                        onChange={() => toggleProductSelection(product.id)}
+                        className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                      />
+                    </div>
+                    
+                    <div className="flex items-center justify-between mb-2 ml-6">
+                      <h4 className="font-semibold text-gray-900">{displayName}</h4>
+                      <div className="flex items-center space-x-2">
+                        <span className="text-sm text-gray-500">{product.code}</span>
+                        <button
+                          onClick={() => openProductEditModal(product, override)}
+                          className="p-1 text-blue-600 hover:text-blue-800 hover:bg-blue-100 rounded"
+                          title="Edit product settings"
+                        >
+                          <FaEdit className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                    
+                    {hasOverride && (
+                      <div className="mb-2 p-2 bg-blue-100 rounded text-xs">
+                        <div className="flex items-center space-x-1 text-blue-800">
+                          <FaCheck className="w-3 h-3" />
+                          <span className="font-medium">Custom Settings Applied</span>
+                        </div>
+                        {override?.customPrice && (
+                          <div className="mt-1 text-blue-700">
+                            Original: Rp {product.price.toLocaleString()} → Custom: Rp {override.customPrice.toLocaleString()}
+                            {(() => {
+                              const margin = getMarginInfo(product.price, override.customPrice);
+                              return (
+                                <span className={`ml-2 font-medium ${margin.marginPercentage >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                  ({margin.marginPercentage >= 0 ? '+' : ''}{margin.marginPercentage.toFixed(1)}%)
+                                </span>
+                              );
+                            })()}
+                          </div>
+                        )}
+                        {!override?.isVisible && (
+                          <div className="flex items-center space-x-1 text-orange-600 mt-1">
+                            <FaEyeSlash className="w-3 h-3" />
+                            <span>Hidden from homepage</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    
+                    <div className="text-sm text-gray-600 mb-2 ml-6">
+                      <div>Category: {product.categoryName}</div>
+                      <div>Type: {product.jenisName}</div>
+                      <div>Price: <span className="font-mono">{displayPrice.toLocaleString()}</span></div>
+                    </div>
+                    {product.description && (
+                      <p className="text-xs text-gray-500 mb-3 ml-6">{product.description}</p>
+                    )}
+                    <div className="flex items-center justify-between ml-6">
+                      <span className={`px-2 py-1 text-xs rounded-full ${
+                        product.status === 1 ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                      }`}>
+                        {product.status === 1 ? 'Active' : 'Inactive'}
+                      </span>
+                      <div className="flex items-center space-x-2">
+                        <button 
+                          onClick={() => openTransactionModal(product)}
+                          disabled={product.status !== 1}
+                          className={`px-3 py-1 text-xs rounded-md flex items-center space-x-1 ${
+                            product.status === 1 
+                              ? 'bg-blue-600 text-white hover:bg-blue-700' 
+                              : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                          }`}
+                        >
+                          <FaDollarSign className="w-3 h-3" />
+                          <span>Buy</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             {operatorProducts.length === 0 && (
@@ -1050,7 +1452,7 @@ export default function GameManagement() {
                 <h4 className="font-semibold text-gray-900 mb-2">{selectedProduct.originalName}</h4>
                 <div className="text-sm text-gray-600 space-y-1">
                   <div>Code: {selectedProduct.code}</div>
-                  <div>Price: Rp {selectedProduct.price.toLocaleString()}</div>
+                  <div>Price: <span className="font-mono">{selectedProduct.price.toLocaleString()}</span></div>
                   {selectedProduct.description && (
                     <div>Description: {selectedProduct.description}</div>
                   )}
@@ -1112,7 +1514,134 @@ export default function GameManagement() {
                 ) : (
                   <>
                     <FaDollarSign className="w-4 h-4" />
-                    <span>Purchase (Rp {selectedProduct.price.toLocaleString()})</span>
+                    <span>Purchase ({selectedProduct.price.toLocaleString()})</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Product Modal */}
+      {showEditProductModal && editingProduct && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md shadow-xl">
+            <h3 className="text-lg font-bold text-gray-900 mb-4">Edit Product Settings</h3>
+            
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Product Name
+                </label>
+                <input
+                  type="text"
+                  value={productEditForm.customName}
+                  onChange={(e) => setProductEditForm({ ...productEditForm, customName: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Enter custom name"
+                />
+                <p className="text-xs text-gray-500 mt-1">Original: {editingProduct.originalName}</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Price (IDR)
+                </label>
+                <input
+                  type="number"
+                  value={productEditForm.customPrice}
+                  onChange={(e) => setProductEditForm({ ...productEditForm, customPrice: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Enter custom price"
+                  min="0"
+                  step="0.01"
+                />
+                <p className="text-xs text-gray-500 mt-1">Original: Rp {editingProduct.price.toLocaleString()}</p>
+                
+                {/* Margin calculation */}
+                {productEditForm.customPrice && !isNaN(parseFloat(productEditForm.customPrice)) && (
+                  <div className="mt-2 p-2 bg-gray-50 rounded text-xs">
+                    {(() => {
+                      const customPrice = parseFloat(productEditForm.customPrice);
+                      const margin = getMarginInfo(editingProduct.price, customPrice);
+                      return (
+                        <div>
+                          <div className="flex justify-between">
+                            <span>Original Price:</span>
+                            <span>Rp {editingProduct.price.toLocaleString()}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Custom Price:</span>
+                            <span>Rp {customPrice.toLocaleString()}</span>
+                          </div>
+                          <div className="flex justify-between font-medium border-t pt-1 mt-1">
+                            <span>Margin:</span>
+                            <span className={margin.marginPercentage >= 0 ? 'text-green-600' : 'text-red-600'}>
+                              {margin.marginPercentage >= 0 ? '+' : ''}{margin.marginPercentage.toFixed(1)}% 
+                              (Rp {Math.abs(margin.margin).toLocaleString()})
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="flex items-center space-x-2">
+                  <input
+                    type="checkbox"
+                    checked={productEditForm.isVisible}
+                    onChange={(e) => setProductEditForm({ ...productEditForm, isVisible: e.target.checked })}
+                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span className="text-sm font-medium text-gray-700">Visible on homepage</span>
+                </label>
+                <p className="text-xs text-gray-500 mt-1">
+                  {productEditForm.isVisible 
+                    ? 'Customers can see and purchase this product' 
+                    : 'Product will be hidden from customer view'
+                  }
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end space-x-3 mt-6">
+              <button
+                onClick={() => setShowEditProductModal(false)}
+                className="px-4 py-2 text-gray-700 bg-gray-200 rounded-md hover:bg-gray-300"
+                disabled={savingProductOverride}
+              >
+                Cancel
+              </button>
+              
+              {editingOverride && (
+                <button
+                  onClick={resetProductOverride}
+                  className="px-4 py-2 bg-yellow-600 text-white rounded-md hover:bg-yellow-700 flex items-center space-x-2"
+                  disabled={savingProductOverride}
+                >
+                  <FaUndo className="w-4 h-4" />
+                  <span>Reset to Original</span>
+                </button>
+              )}
+              
+              <button
+                onClick={saveProductOverride}
+                disabled={savingProductOverride}
+                className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 flex items-center space-x-2 disabled:bg-gray-400"
+              >
+                {savingProductOverride ? (
+                  <>
+                    <FaSpinner className="w-4 h-4 animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <FaSave className="w-4 h-4" />
+                    <span>Save Settings</span>
                   </>
                 )}
               </button>

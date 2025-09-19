@@ -17,6 +17,50 @@ import {
   FaPause
 } from 'react-icons/fa';
 
+interface TransactionAmountProps {
+  amount: number;
+}
+
+function TransactionAmount({ amount }: TransactionAmountProps) {
+  const [convertedAmount, setConvertedAmount] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchConversion = async () => {
+      try {
+        const response = await fetch(`/api/currency/convert?amount=${amount}&currency=IDR`);
+        if (response.ok) {
+          const data = await response.json();
+          setConvertedAmount(data.display.dual); // This now returns PHP-only format
+        }
+      } catch (error) {
+        console.error('Error converting currency:', error);
+        const phpAmount = (amount * 0.0035).toFixed(2);
+        setConvertedAmount(`₱ ${phpAmount}`);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchConversion();
+  }, [amount]);
+
+  if (loading) {
+    return (
+      <div className="text-sm text-gray-900">
+        <FaSpinner className="animate-spin inline w-3 h-3 mr-1" />
+        Loading...
+      </div>
+    );
+  }
+
+  return (
+    <div className="text-sm text-gray-900">
+      {convertedAmount}
+    </div>
+  );
+}
+
 interface Transaction {
   id: string;
   refId: string;
@@ -429,8 +473,8 @@ export default function TransactionManagement() {
                       )}
                     </div>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    Rp {transaction.amount.toLocaleString()}
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <TransactionAmount amount={transaction.amount} />
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center space-x-2">

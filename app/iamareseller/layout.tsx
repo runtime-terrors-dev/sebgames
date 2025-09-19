@@ -13,52 +13,21 @@ import {
   FaUser,
   FaGamepad
 } from 'react-icons/fa';
+import { CustomerAuthProvider, useCustomerAuth } from '@/components/CustomerAuthContext';
 
 interface CustomerLayoutProps {
   children: React.ReactNode;
 }
 
-export default function CustomerLayout({ children }: CustomerLayoutProps) {
+function CustomerLayoutContent({ children }: CustomerLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [user, setUser] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const { customer, loading, logout } = useCustomerAuth();
   const router = useRouter();
   const pathname = usePathname();
 
-  useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        const response = await fetch('/api/customer/dashboard');
-        if (response.ok) {
-          const data = await response.json();
-          setUser(data.user);
-        } else {
-          // Redirect to login if not authenticated
-          if (pathname !== '/iamareseller/login' && pathname !== '/iamareseller/register') {
-            router.push('/iamareseller/login');
-          }
-        }
-      } catch (error) {
-        console.error('Auth check error:', error);
-        if (pathname !== '/iamareseller/login' && pathname !== '/iamareseller/register') {
-          router.push('/iamareseller/login');
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    checkAuth();
-  }, [pathname, router]);
-
   const handleLogout = async () => {
-    try {
-      await fetch('/api/customer/logout', { method: 'POST' });
-      setUser(null);
-      router.push('/iamareseller/login');
-    } catch (error) {
-      console.error('Logout error:', error);
-    }
+    await logout();
+    router.push('/iamareseller/login');
   };
 
   // Don't render layout for login/register pages
@@ -77,8 +46,10 @@ export default function CustomerLayout({ children }: CustomerLayoutProps) {
     );
   }
 
-  if (!user) {
-    return null; // Will redirect to login
+  if (!customer) {
+    // Redirect to login if not authenticated
+    router.push('/iamareseller/login');
+    return null;
   }
 
   const sidebarItems = [
@@ -142,7 +113,7 @@ export default function CustomerLayout({ children }: CustomerLayoutProps) {
               <FaUser className="w-4 h-4 text-gray-600" />
             </div>
             <div>
-              <p className="text-sm font-medium text-gray-900">{user.name || user.email}</p>
+              <p className="text-sm font-medium text-gray-900">{customer.name || customer.email}</p>
               <p className="text-xs text-gray-500">Reseller</p>
             </div>
           </div>
@@ -178,9 +149,9 @@ export default function CustomerLayout({ children }: CustomerLayoutProps) {
               </Link>
               <div className="flex items-center space-x-2">
                 <div className="w-8 h-8 bg-gray-200 rounded-full flex items-center justify-center">
-                  <span className="text-gray-700 text-sm font-medium">{user.name?.charAt(0) || user.email.charAt(0).toUpperCase()}</span>
+                  <span className="text-gray-700 text-sm font-medium">{customer.name?.charAt(0) || customer.email.charAt(0).toUpperCase()}</span>
                 </div>
-                <span className="text-gray-700 text-sm font-medium">{user.name || user.email}</span>
+                <span className="text-gray-700 text-sm font-medium">{customer.name || customer.email}</span>
               </div>
             </div>
           </div>
@@ -192,5 +163,15 @@ export default function CustomerLayout({ children }: CustomerLayoutProps) {
         </main>
       </div>
     </div>
+  );
+}
+
+export default function CustomerLayout({ children }: CustomerLayoutProps) {
+  return (
+    <CustomerAuthProvider>
+      <CustomerLayoutContent>
+        {children}
+      </CustomerLayoutContent>
+    </CustomerAuthProvider>
   );
 }

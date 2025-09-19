@@ -12,6 +12,76 @@ import {
   FaSpinner
 } from 'react-icons/fa';
 
+interface WalletBalanceProps {
+  balance: number;
+}
+
+function WalletBalance({ balance }: WalletBalanceProps) {
+  const [convertedAmount, setConvertedAmount] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchConversion = async () => {
+      try {
+        const response = await fetch(`/api/currency/convert?amount=${balance}&currency=IDR`);
+        if (response.ok) {
+          const data = await response.json();
+          setConvertedAmount(data.display.dual);
+        }
+      } catch (error) {
+        console.error('Error converting currency:', error);
+        const phpAmount = (balance * 0.0035).toFixed(2);
+        setConvertedAmount(`₱ ${phpAmount}`);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchConversion();
+  }, [balance]);
+
+  if (loading) {
+    return <FaSpinner className="animate-spin inline w-3 h-3 mr-1" />;
+  }
+
+  return <span>{convertedAmount}</span>;
+}
+
+interface TransactionAmountProps {
+  amount: number;
+}
+
+function TransactionAmount({ amount }: TransactionAmountProps) {
+  const [convertedAmount, setConvertedAmount] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchConversion = async () => {
+      try {
+        const response = await fetch(`/api/currency/convert?amount=${amount}&currency=IDR`);
+        if (response.ok) {
+          const data = await response.json();
+          setConvertedAmount(data.display.dual);
+        }
+      } catch (error) {
+        console.error('Error converting currency:', error);
+        const phpAmount = (amount * 0.0035).toFixed(2);
+        setConvertedAmount(`₱ ${phpAmount}`);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchConversion();
+  }, [amount]);
+
+  if (loading) {
+    return <FaSpinner className="animate-spin inline w-3 h-3 mr-1" />;
+  }
+
+  return <span>{convertedAmount}</span>;
+}
+
 interface DashboardData {
   user: {
     id: string;
@@ -121,7 +191,7 @@ export default function CustomerDashboard() {
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-500">Wallet Balance</p>
               <p className="text-2xl font-semibold text-gray-900">
-                Rp {data.user.wallet.balance.toLocaleString()}
+                <WalletBalance balance={data.user.wallet.balance} />
               </p>
             </div>
           </div>
@@ -163,7 +233,7 @@ export default function CustomerDashboard() {
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-500">Total Spent</p>
               <p className="text-2xl font-semibold text-gray-900">
-                Rp {data.statistics.totalSpent.toLocaleString()}
+                <TransactionAmount amount={data.statistics.totalSpent} />
               </p>
             </div>
           </div>
@@ -210,7 +280,7 @@ export default function CustomerDashboard() {
                   </div>
                   <div className="flex items-center space-x-4">
                     <span className="text-sm font-medium text-gray-900">
-                      Rp {transaction.amount.toLocaleString()}
+                      <TransactionAmount amount={transaction.amount} />
                     </span>
                     <span className={`px-2 py-1 text-xs rounded-full ${getStatusColor(transaction.status)}`}>
                       {transaction.status}

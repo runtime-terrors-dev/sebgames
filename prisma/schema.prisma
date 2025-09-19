@@ -209,3 +209,33 @@ enum WalletTransactionType {
   DEBIT
   REFUND
 }
+
+model CurrencySettings {
+  id            String   @id @default(cuid())
+  idrToPhpRate  Float    @default(0.0027)
+  lastUpdated   DateTime @default(now())
+  autoUpdate    Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("currency_settings")
+}
+
+model ProductOverride {
+  id               String   @id @default(cuid())
+  productId        String   @unique // TokoVoucher product ID
+  productCode      String   // TokoVoucher product code
+  operatorId       String   // Game operator ID
+  customName       String?  // Admin-set product name
+  customPrice      Float?   // Admin-set price in IDR
+  isVisible        Boolean  @default(true) // Show/hide from homepage
+  originalPrice    Float    // Original TokoVoucher price in IDR
+  originalName     String   // Original TokoVoucher product name
+  marginAmount     Float?   // Calculated margin amount
+  marginPercentage Float?   // Calculated margin percentage
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("product_overrides")
+}

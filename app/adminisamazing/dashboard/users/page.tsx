@@ -19,6 +19,53 @@ import {
   FaDollarSign
 } from 'react-icons/fa';
 
+interface WalletBalanceProps {
+  balance: number;
+}
+
+function WalletBalance({ balance }: WalletBalanceProps) {
+  const [convertedAmount, setConvertedAmount] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchConversion = async () => {
+      try {
+        const response = await fetch(`/api/currency/convert?amount=${balance}&currency=IDR`);
+        if (response.ok) {
+          const data = await response.json();
+          setConvertedAmount(data.display.dual); // This now returns PHP-only format
+        }
+      } catch (error) {
+        console.error('Error converting currency:', error);
+        const phpAmount = (balance * 0.0035).toFixed(2);
+        setConvertedAmount(`₱ ${phpAmount}`);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchConversion();
+  }, [balance]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center space-x-2">
+        <FaWallet className="w-4 h-4 text-gray-400" />
+        <FaSpinner className="animate-spin w-3 h-3" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center space-x-2">
+      <FaWallet className="w-4 h-4 text-gray-400" />
+      <span className="text-sm font-medium text-gray-900">
+        {convertedAmount}
+      </span>
+    </div>
+  );
+}
+
 interface User {
   id: string;
   name: string;
@@ -242,12 +289,7 @@ export default function UserManagement() {
                     {user.email}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center space-x-2">
-                      <FaWallet className="w-4 h-4 text-gray-400" />
-                      <span className="text-sm font-medium text-gray-900">
-                        Rp {user.wallet?.balance?.toLocaleString() || '0'}
-                      </span>
-                    </div>
+                    <WalletBalance balance={user.wallet?.balance || 0} />
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {user._count.transactions}
@@ -349,7 +391,7 @@ export default function UserManagement() {
                   Current Balance
                 </label>
                 <div className="px-3 py-2 bg-gray-100 rounded-md text-sm">
-                  Rp {selectedUser.wallet?.balance?.toLocaleString() || '0'}
+                  <WalletBalance balance={selectedUser.wallet?.balance || 0} />
                 </div>
               </div>
               <div>

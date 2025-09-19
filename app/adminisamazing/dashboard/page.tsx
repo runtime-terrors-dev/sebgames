@@ -28,6 +28,50 @@ import {
   FaSpinner
 } from 'react-icons/fa';
 
+interface DualCurrencyDisplayProps {
+  amount: number;
+  showIdr?: boolean;
+}
+
+function DualCurrencyDisplay({ amount, showIdr = true }: DualCurrencyDisplayProps) {
+  const [convertedAmount, setConvertedAmount] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchConversion = async () => {
+      try {
+        const response = await fetch(`/api/currency/convert?amount=${amount}&currency=IDR`);
+        if (response.ok) {
+          const data = await response.json();
+          if (showIdr) {
+            setConvertedAmount(`${data.display.idr} (${data.display.php})`);
+          } else {
+            setConvertedAmount(data.display.php);
+          }
+        }
+      } catch (error) {
+        console.error('Error converting currency:', error);
+        const phpAmount = (amount * 0.0035).toFixed(2);
+        if (showIdr) {
+          setConvertedAmount(`Rp ${amount.toLocaleString()} (₱ ${phpAmount})`);
+        } else {
+          setConvertedAmount(`₱ ${phpAmount}`);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchConversion();
+  }, [amount, showIdr]);
+
+  if (loading) {
+    return <FaSpinner className="animate-spin inline w-4 h-4 mr-1" />;
+  }
+
+  return <span>{convertedAmount}</span>;
+}
+
 interface DashboardStats {
   totalUsers: number;
   totalGames: number;
@@ -327,7 +371,9 @@ export default function AdminDashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-gray-600 text-sm font-medium">Total Revenue</p>
-              <p className="text-2xl font-bold text-gray-900">${stats.totalRevenue.toFixed(2)}</p>
+              <p className="text-2xl font-bold text-gray-900">
+                <DualCurrencyDisplay amount={stats.totalRevenue} showIdr={true} />
+              </p>
             </div>
             <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
               <FaDollarSign className="w-6 h-6 text-yellow-600" />
@@ -394,7 +440,9 @@ export default function AdminDashboard() {
               {tokoVoucherBalance ? (
                 <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
                   <p className="text-gray-600 text-sm mb-2">Current Balance</p>
-                  <p className="text-2xl font-bold text-green-600">Rp {tokoVoucherBalance.data?.saldo?.toLocaleString() || '0'}</p>
+                  <p className="text-2xl font-bold text-green-600">
+                    <DualCurrencyDisplay amount={tokoVoucherBalance.data?.saldo || 0} showIdr={true} />
+                  </p>
                   <p className="text-gray-600 text-sm">Account: {tokoVoucherBalance.data?.nama || 'N/A'}</p>
                   <div className="flex items-center justify-between mt-2">
                     <p className="text-gray-500 text-xs">
@@ -504,7 +552,9 @@ export default function AdminDashboard() {
               stats.recentTransactions.slice(0, 5).map((transaction, index) => (
                 <div key={index} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
                   <div>
-                    <p className="text-gray-900 font-medium">${transaction.amount}</p>
+                    <p className="text-gray-900 font-medium">
+                      <DualCurrencyDisplay amount={transaction.amount} showIdr={false} />
+                    </p>
                     <p className="text-gray-600 text-sm">{transaction.status}</p>
                   </div>
                   <span className="text-gray-500 text-xs">

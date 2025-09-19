@@ -1,10 +1,44 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { FaSearch, FaTimes, FaBars, FaWallet, FaSignOutAlt, FaUser } from 'react-icons/fa';
+import { FaSearch, FaTimes, FaBars, FaWallet, FaSignOutAlt, FaUser, FaSpinner } from 'react-icons/fa';
 import ThemeSwitch from "./ThemeSwitch";
 import { useMobileMenu } from "./MobileMenuContext";
+
+interface WalletBalanceProps {
+  balance: number;
+}
+
+function WalletBalance({ balance }: WalletBalanceProps) {
+  const [convertedAmount, setConvertedAmount] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchConversion = async () => {
+      try {
+        const response = await fetch(`/api/currency/convert?amount=${balance}&currency=IDR`);
+        if (response.ok) {
+          const data = await response.json();
+          setConvertedAmount(data.display.dual); // This now returns PHP-only format
+        }
+      } catch (error) {
+        console.error('Error converting currency:', error);
+        setConvertedAmount(`₱ ${(balance * 0.0035).toFixed(2)}`);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchConversion();
+  }, [balance]);
+
+  if (loading) {
+    return <FaSpinner className="animate-spin inline w-3 h-3 mr-1" />;
+  }
+
+  return <span className="text-sm font-medium text-green-700">{convertedAmount}</span>;
+}
 import { useCustomerAuth } from "./CustomerAuthContext";
 
 export default function Header() {
@@ -80,9 +114,7 @@ export default function Header() {
                     </div>
                     <div className="flex items-center space-x-2 bg-green-100 px-3 py-2 rounded-lg">
                       <FaWallet className="w-4 h-4 text-green-600" />
-                      <span className="text-sm font-medium text-green-700">
-                        Rp {customer.wallet?.balance?.toLocaleString() || '0'}
-                      </span>
+                      <WalletBalance balance={customer.wallet?.balance || 0} />
                     </div>
                   </div>
                   
