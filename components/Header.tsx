@@ -93,32 +93,18 @@ export default function Header() {
             </div>
 
             {/* Right Side */}
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-2 min-w-0">
               {/* Mobile Search Button */}
-              <button className="md:hidden text-gray-600 hover:text-gray-900 p-2">
+              <button className="md:hidden text-gray-600 hover:text-gray-900 p-2 flex-shrink-0">
                 <FaSearch className="w-5 h-5" />
               </button>
 
-              {/* Authentication Section */}
+              {/* Authentication Section - Only show Dashboard/Logout */}
               {loading ? (
                 <div className="w-20 h-10 bg-gray-200 rounded-lg animate-pulse"></div>
               ) : customer ? (
-                <div className="flex items-center space-x-3">
-                  {/* Customer Info */}
-                  <div className="flex items-center space-x-2">
-                    <div className="flex items-center space-x-2 bg-gray-100 px-3 py-2 rounded-lg">
-                      <FaUser className="w-4 h-4 text-gray-600" />
-                      <span className="text-sm font-medium text-gray-700">
-                        {customer.name || customer.email}
-                      </span>
-                    </div>
-                    <div className="flex items-center space-x-2 bg-green-100 px-3 py-2 rounded-lg">
-                      <FaWallet className="w-4 h-4 text-green-600" />
-                      <WalletBalance balance={customer.wallet?.balance || 0} />
-                    </div>
-                  </div>
-                  
-                  {/* Dashboard Link */}
+                <div className="flex items-center space-x-2">
+                  {/* Dashboard Link - Show on all screens */}
                   <Link
                     href="/iamareseller/dashboard"
                     className="bg-blue-600 text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"

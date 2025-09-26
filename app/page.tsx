@@ -4,6 +4,7 @@ import Sidebar from "components/Sidebar";
 import AdditionalSections from "components/AdditionalSections";
 import ManagedHomepageSections from "components/ManagedHomepageSections";
 import Footer from "components/Footer";
+import StickyUserInfo from "components/StickyUserInfo";
 import { MobileMenuProvider } from "components/MobileMenuContext";
 import { CustomerAuthProvider } from "components/CustomerAuthContext";
 
@@ -20,7 +21,7 @@ export default function Page() {
             </div>
             
             {/* Main Content */}
-            <div className="flex-1 w-full">
+            <div className="flex-1 w-full pb-20 lg:pb-0">
               <main>
                 <Hero />
                 <ManagedHomepageSections />
@@ -29,6 +30,9 @@ export default function Page() {
               <Footer />
             </div>
           </div>
+          
+          {/* Sticky User Info for Mobile */}
+          <StickyUserInfo />
         </div>
       </MobileMenuProvider>
     </CustomerAuthProvider>
