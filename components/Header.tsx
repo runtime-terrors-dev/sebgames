@@ -43,25 +43,44 @@ import { useCustomerAuth } from "./CustomerAuthContext";
 
 export default function Header() {
   const [searchQuery, setSearchQuery] = useState('');
+  const [bannerDismissed, setBannerDismissed] = useState(false);
   const { toggleMenu } = useMobileMenu();
   const { customer, loading, logout } = useCustomerAuth();
+
+  // Check if banner was dismissed in session storage on component mount
+  useEffect(() => {
+    const dismissed = sessionStorage.getItem('banner-dismissed') === 'true';
+    setBannerDismissed(dismissed);
+  }, []);
+
+  const handleBannerDismiss = () => {
+    setBannerDismissed(true);
+    // Store dismissal in session storage to persist across page refreshes
+    sessionStorage.setItem('banner-dismissed', 'true');
+  };
 
   return (
     <>
       {/* Top Banner */}
-      <div className="bg-blue-900 text-white py-2 text-sm">
-        <div className="max-w-7xl mx-auto px-4 flex items-center justify-between">
-          <span className="text-sm">Top up in a flash by installing SEB GAMES on your computer</span>
-          <div className="flex items-center space-x-3">
-            <button className="bg-purple-600 text-white px-4 py-1 rounded text-xs font-semibold hover:bg-purple-700 transition-colors">
-              Install
-            </button>
-            <button className="text-white hover:text-gray-200">
-              <FaTimes className="w-3 h-3" />
-            </button>
+      {!bannerDismissed && (
+        <div className="bg-blue-900 text-white py-2 text-sm">
+          <div className="max-w-7xl mx-auto px-4 flex items-center justify-between">
+            <span className="text-sm">Top up in a flash by installing SEB GAMES on your computer</span>
+            <div className="flex items-center space-x-3">
+              <button className="bg-purple-600 text-white px-4 py-1 rounded text-xs font-semibold hover:bg-purple-700 transition-colors">
+                Install
+              </button>
+              <button 
+                onClick={handleBannerDismiss}
+                className="text-white hover:text-gray-200 transition-colors"
+                title="Dismiss"
+              >
+                <FaTimes className="w-3 h-3" />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Main Header */}
       <header className="bg-white shadow-sm">
@@ -99,11 +118,28 @@ export default function Header() {
                 <FaSearch className="w-5 h-5" />
               </button>
 
-              {/* Authentication Section - Only show Dashboard/Logout */}
+              {/* Authentication Section */}
               {loading ? (
                 <div className="w-20 h-10 bg-gray-200 rounded-lg animate-pulse"></div>
               ) : customer ? (
                 <div className="flex items-center space-x-2">
+                  {/* Desktop: Show user info and wallet balance */}
+                  <div className="hidden lg:flex items-center space-x-3">
+                    {/* User Info */}
+                    <div className="flex items-center space-x-2 bg-gray-100 px-3 py-2 rounded-lg">
+                      <FaUser className="w-4 h-4 text-gray-600" />
+                      <span className="text-sm font-medium text-gray-700">
+                        {customer.name || customer.email}
+                      </span>
+                    </div>
+                    
+                    {/* Wallet Balance */}
+                    <div className="flex items-center space-x-2 bg-green-100 px-3 py-2 rounded-lg">
+                      <FaWallet className="w-4 h-4 text-green-600" />
+                      <WalletBalance balance={customer.wallet?.balance || 0} />
+                    </div>
+                  </div>
+
                   {/* Dashboard Link - Show on all screens */}
                   <Link
                     href="/iamareseller/dashboard"
