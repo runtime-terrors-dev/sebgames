@@ -53,7 +53,7 @@ function DualCurrencyDisplay({ amount, showIdr = true }: DualCurrencyDisplayProp
         console.error('Error converting currency:', error);
         const phpAmount = (amount * 0.0035).toFixed(2);
         if (showIdr) {
-          setConvertedAmount(`Rp ${amount.toLocaleString()} (₱ ${phpAmount})`);
+          setConvertedAmount(`₱ ${amount.toLocaleString()} (₱ ${phpAmount})`);
         } else {
           setConvertedAmount(`₱ ${phpAmount}`);
         }

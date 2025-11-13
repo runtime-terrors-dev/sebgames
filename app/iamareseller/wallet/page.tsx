@@ -147,12 +147,12 @@ export default function CustomerWallet() {
 
   const formatAmount = (amount: number, type: string) => {
     const prefix = type === 'CREDIT' ? '+' : type === 'DEBIT' ? '-' : '';
-    return `${prefix}Rp ${Math.abs(amount).toLocaleString()}`;
+    return `${prefix}₱ ${Math.abs(amount).toLocaleString()}`;
   };
 
   const formatAmountWithConversion = async (amount: number, type: string) => {
     const prefix = type === 'CREDIT' ? '+' : type === 'DEBIT' ? '-' : '';
-    const idrAmount = `${prefix}Rp ${Math.abs(amount).toLocaleString()}`;
+    const idrAmount = `${prefix}₱ ${Math.abs(amount).toLocaleString()}`;
     
     try {
       const response = await fetch(`/api/currency/convert?amount=${Math.abs(amount)}&currency=IDR`);

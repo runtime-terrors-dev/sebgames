@@ -2,7 +2,7 @@ import Header from "components/Header";
 import Hero from "components/Hero";
 import Sidebar from "components/Sidebar";
 import AdditionalSections from "components/AdditionalSections";
-import ManagedHomepageSections from "components/ManagedHomepageSections";
+import TapTopUpCatalog from "components/TapTopUpCatalog";
 import Footer from "components/Footer";
 import StickyUserInfo from "components/StickyUserInfo";
 import { MobileMenuProvider } from "components/MobileMenuContext";
@@ -24,7 +24,7 @@ export default function Page() {
             <div className="flex-1 w-full pb-20 lg:pb-0">
               <main>
                 <Hero />
-                <ManagedHomepageSections />
+                <TapTopUpCatalog />
                 <AdditionalSections />
               </main>
               <Footer />

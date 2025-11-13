@@ -116,7 +116,7 @@ export async function convertPhpToIdr(phpAmount: number): Promise<CurrencyConver
  * Format currency amounts for display
  */
 export function formatCurrency(amount: number, currency: 'IDR' | 'PHP', showSymbol: boolean = true): string {
-  const symbol = currency === 'IDR' ? 'Rp' : '₱';
+  const symbol = currency === 'IDR' ? '₱' : '₱';
   
   if (currency === 'PHP') {
     // Format PHP with periods for decimals and commas for thousands

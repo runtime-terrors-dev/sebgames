@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Successfully credited Rp ${amount.toLocaleString()} to ${user.email}`,
+      message: `Successfully credited ₱ ${amount.toLocaleString()} to ${user.email}`,
       wallet: updatedWallet,
       transaction: walletTransaction
     });

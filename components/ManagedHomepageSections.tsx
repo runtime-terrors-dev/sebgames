@@ -4,40 +4,6 @@ import { useState, useEffect } from 'react';
 import { FaGamepad, FaSpinner, FaTimes, FaDollarSign, FaCheck, FaClock, FaExclamationTriangle, FaSignInAlt } from 'react-icons/fa';
 import { useCustomerAuth } from './CustomerAuthContext';
 
-interface ProductPriceProps {
-  price: number;
-}
-
-function ProductPrice({ price }: ProductPriceProps) {
-  const [convertedAmount, setConvertedAmount] = useState<string>('');
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchConversion = async () => {
-      try {
-        const response = await fetch(`/api/currency/convert?amount=${price}&currency=IDR`);
-        if (response.ok) {
-          const data = await response.json();
-          setConvertedAmount(data.display.dual); // This now returns PHP-only format
-        }
-      } catch (error) {
-        console.error('Error converting currency:', error);
-        setConvertedAmount(`₱ ${(price * 0.0035).toFixed(2)}`);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchConversion();
-  }, [price]);
-
-  if (loading) {
-    return <FaSpinner className="animate-spin inline w-3 h-3 mr-1" />;
-  }
-
-  return <span className="text-lg font-bold text-blue-600">{convertedAmount}</span>;
-}
-
 interface GameOperator {
   id: string;
   customName?: string;
@@ -55,10 +21,6 @@ interface GameProduct {
   price: number;
   status: number;
   description?: string;
-  displayName?: string;
-  displayPrice?: number;
-  hasOverride?: boolean;
-  marginPercentage?: number;
 }
 
 interface TransactionForm {
@@ -122,11 +84,10 @@ export default function ManagedHomepageSections() {
     setLoadingProducts(true);
     
     try {
-      // Use the new homepage API that includes overrides and visibility filtering
-      const response = await fetch(`/api/products/homepage?operatorId=${operator.id}`);
+      const response = await fetch(`/api/admin/game-operators/${operator.id}/products`);
       if (response.ok) {
         const data = await response.json();
-        setProducts(data.products);
+        setProducts(data);
       } else {
         console.error('Failed to fetch products');
         setProducts([]);
@@ -140,17 +101,7 @@ export default function ManagedHomepageSections() {
   };
 
   const handleProductClick = (product: GameProduct) => {
-    if (!customer) {
-      // Show login prompt for non-authenticated users
-      const shouldLogin = window.confirm(
-        'You need to be logged in as a customer to make purchases. Would you like to go to the login page?'
-      );
-      if (shouldLogin) {
-        window.location.href = '/iamareseller/login';
-      }
-      return;
-    }
-    
+    // Allow purchases even without login for testing TapTopUp API
     setSelectedProduct(product);
     setShowTransactionModal(true);
   };
@@ -163,32 +114,53 @@ export default function ManagedHomepageSections() {
 
     try {
       setProcessingTransaction(true);
-      const response = await fetch('/api/customer/transactions/create', {
+      
+      // Use test endpoint if not logged in (to test TapTopUp API without wallet deduction)
+      const endpoint = customer ? '/api/customer/transactions/create' : '/api/test/taptopup/order';
+      
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          productId: selectedProduct.id,
-          productCode: selectedProduct.code,
-          playerId: transactionForm.playerId.trim(),
-          serverId: transactionForm.serverId.trim() || '',
-          amount: selectedProduct.displayPrice || selectedProduct.price
+          sku: Number(selectedProduct.code), // Use product code as SKU
+          userId: transactionForm.playerId.trim(),
+          secondaryForm: transactionForm.serverId.trim() || '',
+          price: selectedProduct.price,
+          amount: customer ? selectedProduct.price : undefined // Only send amount if logged in
         })
       });
 
+      const data = await response.json();
+      
       if (response.ok) {
-        const data = await response.json();
-        alert(`Transaction created successfully!\nRef ID: ${data.refId}\nStatus: ${data.status}\nNew Wallet Balance: Rp ${data.newWalletBalance?.toLocaleString() || 'N/A'}`);
+        if (customer) {
+          // Logged in - show full transaction details
+          alert(`Transaction created successfully!\nRef ID: ${data.refId}\nStatus: ${data.status}\nNew Wallet Balance: ₱ ${data.newWalletBalance?.toLocaleString() || 'N/A'}`);
+        } else {
+          // Not logged in - show TapTopUp API response
+          const responseDetails = data.tapTopUpResponse ? 
+            `\n\nTapTopUp API Response:\n${JSON.stringify(data.tapTopUpResponse, null, 2)}` : '';
+          alert(`TapTopUp API Test Successful!\nMerchant Txn ID: ${data.merchantTxnId}\nOrder UUID: ${data.order?.uuid || 'N/A'}\nStatus: ${data.order?.status || 'N/A'}${responseDetails}`);
+        }
         setShowTransactionModal(false);
         setTransactionForm({ playerId: '', serverId: '' });
         setSelectedProduct(null);
       } else {
-        const error = await response.json();
-        if (error.error === 'Insufficient wallet balance') {
-          alert(`Insufficient wallet balance!\nCurrent Balance: Rp ${error.currentBalance?.toLocaleString() || '0'}\nRequired: Rp ${error.requiredAmount?.toLocaleString() || '0'}\nShortfall: Rp ${error.shortfall?.toLocaleString() || '0'}`);
+        // Handle errors
+        if (data.error === 'Insufficient wallet balance') {
+          alert(`Insufficient wallet balance!\nCurrent Balance: ₱ ${data.currentBalance?.toLocaleString() || '0'}\nRequired: ₱ ${data.requiredAmount?.toLocaleString() || '0'}\nShortfall: ₱ ${data.shortfall?.toLocaleString() || '0'}`);
+        } else if (data.field) {
+          // TapTopUp validation error
+          const fieldName = data.field === 'userId' ? 'User ID' : 
+                           data.field === 'secondaryForm' ? 'Server/Zone ID' : 
+                           data.field === 'sku' ? 'Product SKU' : 'Field';
+          alert(`❌ ${fieldName} Error\n\n${data.error}\n\nMerchant Txn ID: ${data.merchantTxnId || 'N/A'}`);
         } else {
-          alert(`Transaction failed: ${error.error || 'Unknown error'}`);
+          const errorDetails = data.tapTopUpResponse ? 
+            `\n\nTapTopUp Response:\n${JSON.stringify(data.tapTopUpResponse, null, 2)}` : '';
+          alert(`Transaction failed: ${data.error || 'Unknown error'}${errorDetails}`);
         }
       }
     } catch (error) {
@@ -373,12 +345,9 @@ export default function ManagedHomepageSections() {
                     >
                       <div className="flex items-center justify-between mb-2">
                         <h4 className="font-medium text-gray-900 line-clamp-2">
-                          {product.displayName || product.originalName}
+                          {product.originalName}
                         </h4>
                         <div className="flex items-center space-x-1">
-                          {product.hasOverride && (
-                            <div className="w-2 h-2 bg-blue-500 rounded-full" title="Custom pricing applied" />
-                          )}
                           {product.status === 1 ? (
                             <FaCheck className="w-4 h-4 text-green-500" />
                           ) : (
@@ -395,7 +364,9 @@ export default function ManagedHomepageSections() {
                       </div>
                       
                       <div className="flex items-center justify-between">
-                        <ProductPrice price={product.displayPrice || product.price} />
+                        <span className="text-lg font-bold text-blue-600">
+                          ₱ {product.price.toLocaleString()}
+                        </span>
                         <button
                           disabled={product.status !== 1}
                           onClick={() => handleProductClick(product)}
@@ -444,27 +415,72 @@ export default function ManagedHomepageSections() {
             </div>
 
             {!customer ? (
-              <div className="p-6 text-center">
-                <FaSignInAlt className="w-16 h-16 text-orange-500 mx-auto mb-4" />
-                <h4 className="text-lg font-semibold text-gray-900 mb-2">Login Required</h4>
-                <p className="text-gray-600 mb-6">
-                  You need to be logged in as a customer to make purchases.
-                </p>
-                <div className="flex space-x-3">
+              <div className="p-6">
+                <div className="bg-yellow-50 border border-yellow-200 rounded-md p-3 mb-4">
+                  <p className="text-yellow-800 text-sm">
+                    <strong>Test Mode:</strong> You're not logged in. This will test the TapTopUp API without wallet deduction.
+                  </p>
+                </div>
+                <div className="mb-6">
+                  <h4 className="font-medium text-gray-900 mb-2">{selectedProduct.originalName}</h4>
+                  <p className="text-sm text-gray-600 mb-2">Code: {selectedProduct.code}</p>
+                  <div className="flex items-center justify-between mb-4">
+                    <p className="text-lg font-bold text-blue-600">₱ {selectedProduct.price.toLocaleString()}</p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Player ID *
+                    </label>
+                    <input
+                      type="text"
+                      value={transactionForm.playerId}
+                      onChange={(e) => setTransactionForm({ ...transactionForm, playerId: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      placeholder="Enter your Player ID"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Server ID (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={transactionForm.serverId}
+                      onChange={(e) => setTransactionForm({ ...transactionForm, serverId: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      placeholder="Enter Server ID (if required)"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end space-x-3 mt-6">
                   <button
                     onClick={() => setShowTransactionModal(false)}
-                    className="flex-1 px-4 py-2 text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50"
+                    className="px-4 py-2 text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50"
                   >
                     Cancel
                   </button>
                   <button
-                    onClick={() => {
-                      setShowTransactionModal(false);
-                      window.location.href = '/iamareseller/login';
-                    }}
-                    className="flex-1 px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700"
+                    onClick={processTransaction}
+                    disabled={processingTransaction || !transactionForm.playerId.trim()}
+                    className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-400 flex items-center space-x-2"
                   >
-                    Go to Login
+                    {processingTransaction ? (
+                      <>
+                        <FaSpinner className="animate-spin w-4 h-4" />
+                        <span>Testing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <FaDollarSign className="w-4 h-4" />
+                        <span>Test TapTopUp API</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
@@ -475,18 +491,18 @@ export default function ManagedHomepageSections() {
                 <h4 className="font-medium text-gray-900 mb-2">{selectedProduct.originalName}</h4>
                 <p className="text-sm text-gray-600 mb-2">Code: {selectedProduct.code}</p>
                 <div className="flex items-center justify-between mb-4">
-                  <p className="text-lg font-bold text-blue-600">Rp {selectedProduct.price.toLocaleString()}</p>
+                  <p className="text-lg font-bold text-blue-600">₱ {selectedProduct.price.toLocaleString()}</p>
                   {customer && (
                     <div className="text-right">
                       <p className="text-sm text-gray-600">Your Balance:</p>
-                      <p className="text-lg font-bold text-green-600">Rp {customer.wallet?.balance?.toLocaleString() || '0'}</p>
+                      <p className="text-lg font-bold text-green-600">₱ {customer.wallet?.balance?.toLocaleString() || '0'}</p>
                     </div>
                   )}
                 </div>
                 {customer && customer.wallet && customer.wallet.balance < selectedProduct.price && (
                   <div className="bg-red-50 border border-red-200 rounded-md p-3 mb-4">
                     <p className="text-red-800 text-sm">
-                      <strong>Insufficient Balance!</strong> You need Rp {(selectedProduct.price - customer.wallet.balance).toLocaleString()} more.
+                      <strong>Insufficient Balance!</strong> You need ₱ {(selectedProduct.price - customer.wallet.balance).toLocaleString()} more.
                     </p>
                   </div>
                 )}

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { TokoVoucherService } from '@/lib/tokovoucher';
+import { TapTopUpService } from '@/lib/taptopup';
 import jwt from 'jsonwebtoken';
-import crypto from 'crypto';
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,11 +22,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
     }
 
-    const { productId, productCode, playerId, serverId, amount } = await request.json();
+    const { sku, userId, secondaryForm, price, amount } = await request.json();
 
-    if (!productId || !productCode || !playerId || !amount) {
+    // Validate required fields
+    if (!sku || !userId || !amount) {
       return NextResponse.json({ 
-        error: 'Missing required fields: productId, productCode, playerId, amount' 
+        error: 'Missing required fields: sku, userId, amount' 
       }, { status: 400 });
     }
 
@@ -51,17 +51,18 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Get TokoVoucher configuration
-    const config = await prisma.tokoVoucherConfig.findFirst({
-      where: { isActive: true }
-    });
-
-    if (!config) {
-      return NextResponse.json({ error: 'TokoVoucher not configured' }, { status: 400 });
+    // Get TapTopUp API key from environment
+    const apiKey = process.env.TAPTOPUP_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json({ error: 'TapTopUp API not configured' }, { status: 500 });
     }
 
-    // Generate unique reference ID
-    const refId = `CUST${Date.now()}${Math.random().toString(36).substr(2, 9)}`;
+    // Generate unique merchant transaction ID
+    // Format: SEB + timestamp + random string + counter (if needed)
+    const timestamp = Date.now();
+    const randomStr = Math.random().toString(36).substr(2, 9).toUpperCase();
+    const counter = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
+    const merchantTxnId = `SEB${timestamp}${randomStr}${counter}`;
 
     // Start a database transaction to ensure atomicity
     const result = await prisma.$transaction(async (tx) => {
@@ -69,11 +70,10 @@ export async function POST(request: NextRequest) {
       const transaction = await tx.transaction.create({
         data: {
           userId: customerId,
-          gameProductId: productId,
-          refId: refId,
-          productCode: productCode,
-          target: playerId,
-          serverId: serverId || '',
+          refId: merchantTxnId,
+          productCode: `SKU-${sku}`, // Store SKU as product code
+          target: userId,
+          serverId: secondaryForm || '',
           amount: amount,
           status: 'PENDING'
         }
@@ -95,8 +95,8 @@ export async function POST(request: NextRequest) {
           walletId: customer.wallet.id,
           type: 'DEBIT',
           amount: amount,
-          description: `Purchase: ${productCode}`,
-          reference: refId
+          description: `TapTopUp Purchase: SKU ${sku}`,
+          reference: merchantTxnId
         }
       });
 
@@ -104,34 +104,28 @@ export async function POST(request: NextRequest) {
     });
 
     try {
-      // Initialize TokoVoucher service
-      const tokoVoucher = new TokoVoucherService({
-        memberCode: config.memberCode,
-        secretKey: config.secretKey
+      // Initialize TapTopUp service
+      const tapTopUp = new TapTopUpService({
+        apiKey: apiKey,
+        baseUrl: process.env.TAPTOPUP_API_BASE_URL || 'https://taptopup.net/api'
       });
 
-      // Process transaction with TokoVoucher
-      const transactionResponse = await tokoVoucher.createTransaction({
-        ref_id: refId,
-        produk: productCode,
-        tujuan: serverId ? `${playerId}:${serverId}` : playerId,
-        server_id: serverId || ''
-      });
+      // Create order with TapTopUp and verify status
+      // Note: TapTopUp validates User ID/Server ID asynchronously, so we check status after creation
+      const orderResponse = await tapTopUp.createOrderAndVerify({
+        sku: Number(sku),
+        userId: userId.trim(),
+        secondaryForm: secondaryForm?.trim() || '',
+        price: price || 0,
+        merchantTxnId: merchantTxnId,
+      }, 2000, 3); // Wait 2 seconds, retry 3 times
 
-      // Update transaction status based on response
-      let newStatus = 'PENDING';
-      let message = '';
-      let sn = '';
+      // Handle TapTopUp response
+      if (!orderResponse.success) {
+        // Parse the error to provide user-friendly message
+        const validationError = tapTopUp.parseError(orderResponse.error, orderResponse.message);
 
-      if (transactionResponse.status === 'sukses') {
-        newStatus = 'SUKSES';
-        message = transactionResponse.message || 'Transaction successful';
-        sn = transactionResponse.sn || '';
-      } else if (transactionResponse.status === 'gagal') {
-        newStatus = 'GAGAL';
-        message = transactionResponse.message || 'Transaction failed';
-        
-        // Refund the wallet if transaction failed
+        // Refund the wallet if order creation failed
         await prisma.$transaction(async (tx) => {
           await tx.wallet.update({
             where: { id: customer.wallet.id },
@@ -147,19 +141,41 @@ export async function POST(request: NextRequest) {
               walletId: customer.wallet.id,
               type: 'REFUND',
               amount: amount,
-              description: `Refund for failed transaction: ${productCode}`,
-              reference: refId
+              description: `Refund for failed TapTopUp order: ${validationError.error}`,
+              reference: merchantTxnId
+            }
+          });
+
+          await tx.transaction.update({
+            where: { id: result.transaction.id },
+            data: {
+              status: 'GAGAL',
+              message: validationError.error
             }
           });
         });
-      } else if (transactionResponse.status === 'pending') {
-        newStatus = 'PENDING';
-        message = transactionResponse.message || 'Transaction pending';
-      } else if (String(transactionResponse.status) === '0') {
+
+        return NextResponse.json({
+          success: false,
+          error: validationError.error,
+          errorCode: validationError.errorCode,
+          field: validationError.field,
+          merchantTxnId: merchantTxnId,
+        }, { status: 400 });
+      }
+
+      // Determine transaction status based on TapTopUp response
+      let newStatus = 'PENDING';
+      if (orderResponse.response?.status?.toLowerCase() === 'success' || 
+          orderResponse.response?.status?.toLowerCase() === 'completed' ||
+          orderResponse.response?.status?.toLowerCase() === 'processed') {
+        newStatus = 'SUKSES';
+      } else if (orderResponse.response?.status?.toLowerCase() === 'failed' ||
+                 orderResponse.response?.status?.toLowerCase() === 'error' ||
+                 orderResponse.response?.status?.toLowerCase() === 'rejected') {
         newStatus = 'GAGAL';
-        message = transactionResponse.error_msg || 'Transaction failed';
         
-        // Refund the wallet if transaction failed
+        // Refund if failed
         await prisma.$transaction(async (tx) => {
           await tx.wallet.update({
             where: { id: customer.wallet.id },
@@ -175,39 +191,37 @@ export async function POST(request: NextRequest) {
               walletId: customer.wallet.id,
               type: 'REFUND',
               amount: amount,
-              description: `Refund for failed transaction: ${productCode}`,
-              reference: refId
+              description: `Refund for failed TapTopUp order`,
+              reference: merchantTxnId
             }
           });
         });
       }
 
-      // Update transaction in database
+      // Update transaction with TapTopUp response
       const updatedTransaction = await prisma.transaction.update({
         where: { id: result.transaction.id },
         data: {
           status: newStatus as any,
-          trxId: transactionResponse.trx_id || null,
-          sn: sn,
-          message: message
+          trxId: orderResponse.response?.uuid || orderResponse.response?.orderId || null,
+          message: orderResponse.message || 'Order created successfully'
         }
       });
 
       return NextResponse.json({
         success: true,
-        refId: refId,
-        trxId: transactionResponse.trx_id,
+        refId: merchantTxnId,
+        orderId: orderResponse.response?.uuid || orderResponse.response?.orderId,
         status: newStatus,
-        message: message,
-        sn: sn,
+        message: orderResponse.message || 'Order created successfully',
         transaction: updatedTransaction,
         newWalletBalance: result.updatedWallet.balance
       });
 
-    } catch (tokoVoucherError) {
-      console.error('TokoVoucher API error:', tokoVoucherError);
+    } catch (tapTopUpError: any) {
+      console.error('TapTopUp API error:', tapTopUpError);
       
-      // Refund the wallet if TokoVoucher fails
+      // Refund the wallet if TapTopUp fails
       await prisma.$transaction(async (tx) => {
         await tx.wallet.update({
           where: { id: customer.wallet.id },
@@ -223,8 +237,8 @@ export async function POST(request: NextRequest) {
             walletId: customer.wallet.id,
             type: 'REFUND',
             amount: amount,
-            description: `Refund for API error: ${productCode}`,
-            reference: refId
+            description: `Refund for TapTopUp API error`,
+            reference: merchantTxnId
           }
         });
 
@@ -232,16 +246,16 @@ export async function POST(request: NextRequest) {
           where: { id: result.transaction.id },
           data: {
             status: 'GAGAL',
-            message: 'TokoVoucher API error'
+            message: 'TapTopUp API error'
           }
         });
       });
 
       return NextResponse.json({
         success: false,
-        refId: refId,
+        refId: merchantTxnId,
         status: 'GAGAL',
-        message: 'Failed to process transaction with TokoVoucher. Amount refunded to wallet.'
+        message: 'Failed to process order with TapTopUp. Amount refunded to wallet.'
       }, { status: 500 });
     }
 

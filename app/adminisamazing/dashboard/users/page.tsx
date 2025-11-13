@@ -144,7 +144,7 @@ export default function UserManagement() {
       });
 
       if (response.ok) {
-        alert(`Successfully credited Rp ${parseFloat(creditAmount).toLocaleString()} to ${selectedUser.email}`);
+        alert(`Successfully credited ₱ ${parseFloat(creditAmount).toLocaleString()} to ${selectedUser.email}`);
         setShowCreditModal(false);
         setCreditAmount('');
         setCreditDescription('');
