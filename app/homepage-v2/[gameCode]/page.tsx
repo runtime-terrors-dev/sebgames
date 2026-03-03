@@ -513,11 +513,13 @@ function GameTopUpContent() {
             <button
               onClick={handlePurchase}
               disabled={
-                processing ||
-                !selectedSku ||
-                !userId.trim() ||
-                userIdValid === false ||
-                (customer && (!customer.wallet?.balance || customer.wallet.balance < selectedSku?.price || 0))
+                !!(
+                  processing ||
+                  !selectedSku ||
+                  !userId.trim() ||
+                  userIdValid === false ||
+                  (customer && (!customer.wallet?.balance || (customer.wallet.balance ?? 0) < (selectedSku?.price ?? 0)))
+                )
               }
               className="w-full rounded-lg bg-blue-600 px-6 py-3 text-base font-bold text-white shadow-sm transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-blue-600"
             >
