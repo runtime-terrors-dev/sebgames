@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Get user with wallet
-    const user = await prisma.user.findUnique({
+    let user = await prisma.user.findUnique({
       where: { id: decoded.userId },
       include: {
         wallet: {
@@ -36,6 +36,22 @@ export async function GET(request: NextRequest) {
 
     if (!user || !user.isActive) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    // Create wallet if it doesn't exist
+    if (!user.wallet) {
+      user.wallet = await prisma.wallet.create({
+        data: {
+          userId: user.id,
+          balance: 0
+        },
+        include: {
+          transactions: {
+            orderBy: { createdAt: 'desc' },
+            take: 10
+          }
+        }
+      });
     }
 
     // Get recent transactions

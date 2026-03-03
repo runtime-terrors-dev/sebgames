@@ -91,12 +91,30 @@ async function main() {
 
   console.log('Sample users created:', users);
 
+  // Create wallets for users if they don't exist
+  const wallets = await Promise.all(
+    users.map(user =>
+      prisma.wallet.upsert({
+        where: { userId: user.id },
+        update: {},
+        create: {
+          userId: user.id,
+          balance: 0
+        }
+      })
+    )
+  );
+
+  console.log('Wallets created for users:', wallets);
+
   // Create some sample transactions
+  const baseTime = Date.now();
   const transactions = await Promise.all([
     prisma.transaction.create({
       data: {
         userId: users[0].id,
         gameId: games[0].id,
+        refId: `ref-${baseTime}-1`,
         amount: 10.00,
         status: 'SUKSES'
       }
@@ -105,6 +123,7 @@ async function main() {
       data: {
         userId: users[1].id,
         gameId: games[1].id,
+        refId: `ref-${baseTime}-2`,
         amount: 15.00,
         status: 'SUKSES'
       }
@@ -113,6 +132,7 @@ async function main() {
       data: {
         userId: users[0].id,
         gameId: games[2].id,
+        refId: `ref-${baseTime}-3`,
         amount: 5.00,
         status: 'PENDING'
       }

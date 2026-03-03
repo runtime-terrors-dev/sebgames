@@ -90,7 +90,7 @@ interface DashboardData {
     wallet: {
       id: string;
       balance: number;
-    };
+    } | null;
   };
   recentTransactions: any[];
   statistics: {
@@ -191,7 +191,7 @@ export default function CustomerDashboard() {
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-500">Wallet Balance</p>
               <p className="text-2xl font-semibold text-gray-900">
-                <WalletBalance balance={data.user.wallet.balance} />
+                <WalletBalance balance={data.user.wallet?.balance || 0} />
               </p>
             </div>
           </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 
 interface TapTopUpSecondaryForm {
@@ -44,6 +45,7 @@ export default function TapTopUpCatalogClientV2({
   games,
   sourceUrl,
 }: TapTopUpCatalogClientV2Props) {
+  const router = useRouter();
   const [selectedGame, setSelectedGame] = useState<TapTopUpCatalogClientGameV2 | null>(null);
   const [selectedSku, setSelectedSku] = useState<SelectedSku | null>(null);
   const [isOrdering, setIsOrdering] = useState(false);
@@ -52,6 +54,11 @@ export default function TapTopUpCatalogClientV2({
     userId: '',
     secondaryForm: '',
   });
+
+  const handleGameClick = (game: TapTopUpCatalogClientGameV2) => {
+    // Navigate to Codashop-style page instead of showing modal
+    router.push(`/homepage-v2/${game.code}`);
+  };
 
   const handleBuyClick = (game: TapTopUpCatalogClientGameV2, sku: typeof game.skus[0]) => {
     console.log('🛒 [Homepage V2] Buy button clicked:', {
@@ -209,7 +216,8 @@ export default function TapTopUpCatalogClientV2({
             return (
               <article
                 key={game.code}
-                className="flex h-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-lg"
+                className="flex h-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-lg cursor-pointer"
+                onClick={() => handleGameClick(game)}
               >
                 <div className="relative h-44 w-full bg-gray-100">
                   <Image
@@ -224,8 +232,8 @@ export default function TapTopUpCatalogClientV2({
                 <div className="flex flex-1 flex-col justify-between space-y-4 p-6">
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <h3 className="text-xl font-semibold text-gray-900">{game.name}</h3>
+                      <div className="flex-1 cursor-pointer" onClick={() => handleGameClick(game)}>
+                        <h3 className="text-xl font-semibold text-gray-900 hover:text-blue-600 transition-colors">{game.name}</h3>
                         <p className="mt-1 text-sm text-gray-500">
                           Code: <span className="font-mono text-gray-700">{game.code}</span>
                         </p>
@@ -264,10 +272,13 @@ export default function TapTopUpCatalogClientV2({
 
                   <button
                     type="button"
-                    onClick={() => setSelectedGame(game)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleGameClick(game);
+                    }}
                     className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
                   >
-                    View SKUs
+                    Top Up Now
                   </button>
                 </div>
               </article>

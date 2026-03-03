@@ -184,27 +184,40 @@ export default async function GamesPage() {
             {items.map((game) => (
               <div
                 key={game.code}
-                className="rounded-lg border border-gray-200 bg-white shadow-sm"
+                className="rounded-lg border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-md"
               >
                 <div className="border-b border-gray-200 bg-gray-50 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-lg font-semibold text-gray-900">
-                        {game.name}
-                      </h2>
+                    <div className="flex-1">
+                      <a
+                        href={`/games/${game.code}`}
+                        className="block group"
+                      >
+                        <h2 className="text-lg font-semibold text-gray-900 group-hover:text-blue-600 transition-colors">
+                          {game.name}
+                        </h2>
+                      </a>
                       <p className="text-sm text-gray-600">
                         Code: {game.code} · Category: {game.category}
                       </p>
                     </div>
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                        game.status === "On"
-                          ? "bg-green-100 text-green-800"
-                          : "bg-gray-200 text-gray-700"
-                      }`}
-                    >
-                      {game.status}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                          game.status === "On"
+                            ? "bg-green-100 text-green-800"
+                            : "bg-gray-200 text-gray-700"
+                        }`}
+                      >
+                        {game.status}
+                      </span>
+                      <a
+                        href={`/games/${game.code}`}
+                        className="rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+                      >
+                        Top Up →
+                      </a>
+                    </div>
                   </div>
 
                   {game.secondaryForm && game.secondaryForm.length > 0 ? (

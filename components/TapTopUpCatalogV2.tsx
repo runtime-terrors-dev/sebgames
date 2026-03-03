@@ -61,10 +61,73 @@ async function fetchTapTopUp<T>(path: string, apiKey: string): Promise<{ data: T
   }
 }
 
+/**
+ * Maps game names to their image filenames in /public/images
+ * Note: Images should be in public/images/ at the root, not app/public/images/
+ */
+function getGameImagePath(gameName: string): string {
+  // Normalize game name: lowercase, remove special characters, replace spaces with nothing
+  const normalized = gameName
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, '')
+    .replace(/\s+/g, '')
+    .trim();
+
+  // Map of normalized game names to actual image filenames
+  const imageMap: Record<string, string> = {
+    'bloodstrike': '/images/bloodstrike.jpg',
+    'blueprotocolstarresonance': '/images/blueprotocolstarresonance.png',
+    'callofdutymobile': '/images/callofdutymobile.jpg',
+    'crossfire': '/images/Crossfire.jpg',
+    'crystalofatlan': '/images/CrystalofAtlan.jpg',
+    'doublediamonds': '/images/DoubleDiamonds.jpg',
+    'dragonnestmclassic': '/images/DragonNestMClassic.avif',
+    'duetnightabyss': '/images/DuetNightAbyss.jpg',
+    'freefire': '/images/FreeFire.jpg',
+    'genshinimpact': '/images/GenshinImpact.jpg',
+    'honkaistarrail': '/images/HonkaiStarRail.png',
+    'legendofymirdroplink': '/images/LegendofYMIRDropLink.jpg',
+    'lol': '/images/LOL.jpg',
+    'leagueoflegends': '/images/LOL.jpg',
+    'loveanddeepspace': '/images/LoveandDeepspace.webp',
+    'magicchessgogo': '/images/MagicChessGoGo.jpg',
+    'marvelrivals': '/images/MarvelRivals.jpg',
+    'mobilelegends': '/images/mlbb.jpg',
+    'mobilelegendsbangbang': '/images/mlbb.jpg',
+    'mlbb': '/images/mlbb.jpg',
+    'munewdawn': '/images/MUNewDawn.jpg',
+    'muorigin2': '/images/MUOrigin2.jpg',
+    'oncehuman': '/images/OnceHuman.jpg',
+    'ragnarokidleadventureplus': '/images/RagnarokIdleAdventurePlus.jpg',
+    'ragnarokmclassic': '/images/RagnarokMClassic.webp',
+    'ragnaroktwilight': '/images/RagnarokTwilight.avif',
+    'roblox': '/images/Roblox.jpg',
+    'sevenknightsrebirthdroplink': '/images/SevenKnightsRebirth DropLink.jpg',
+    'swordofjustice': '/images/SwordOfJustice.jpg',
+    'theragnarok': '/images/TheRagnarok.avif',
+    'wildrift': '/images/WildRift.jpg',
+    'wutheringwaves': '/images/WutheringWaves.png',
+    'zenlesszonezero': '/images/ZenlessZoneZero.png',
+  };
+
+  // Try exact match first
+  if (imageMap[normalized]) {
+    return imageMap[normalized];
+  }
+
+  // Try partial matches (for variations in naming)
+  for (const [key, path] of Object.entries(imageMap)) {
+    if (normalized.includes(key) || key.includes(normalized)) {
+      return path;
+    }
+  }
+
+  // Fallback to a default image or the ui-avatars if no match found
+  return `/images/mlbb.jpg`; // Default fallback
+}
+
 function buildGameImageUrl(gameName: string) {
-  const initials = encodeURIComponent(gameName);
-  // Using ui-avatars for quick placeholder images per game
-  return `https://ui-avatars.com/api/?name=${initials}&background=random&color=ffffff&size=256`;
+  return getGameImagePath(gameName);
 }
 
 export default async function TapTopUpCatalogV2() {
