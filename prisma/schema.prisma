@@ -123,6 +123,7 @@ model Transaction {
   status       TransactionStatus @default(PENDING)
   sn           String?
   message      String?
+  supplier     String            @default("TAPTOPUP") // TAPTOPUP or RAZER
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 
@@ -238,4 +239,31 @@ model ProductOverride {
   updatedAt        DateTime @updatedAt
 
   @@map("product_overrides")
+}
+
+// Maps a storefront (TapTopUp) SKU to the equivalent Razer Gold Distribution Hub SKU.
+// An order whose SKU has an active row here is sent to Razer first.
+model RazerSkuMap {
+  id          String   @id @default(cuid())
+  tapTopUpSku String   @unique // SKU the storefront sells (from TapTopUp /skus)
+  razerSku    String   // SKU in the Razer hub, e.g. "12426"
+  razerGameId String   // Razer DirectTopupGame uniqueId
+  label       String?  // Human-readable note, e.g. "10+1 Diamonds"
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("razer_sku_map")
+}
+
+// Single-row store for the Razer hub login session. The refresh token rotates on
+// every refresh, so it has to live in the database rather than in .env.
+model RazerSession {
+  id           String   @id @default("default")
+  token        String
+  refreshToken String
+  expiresAt    DateTime
+  updatedAt    DateTime @updatedAt
+
+  @@map("razer_session")
 }

@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { TapTopUpService } from '@/lib/taptopup';
+import { tryRazerOrder } from '@/lib/razer-routing';
 import jwt from 'jsonwebtoken';
+
+// A Razer order waits for the delivery status, so allow more than the serverless default.
+export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
   try {
@@ -51,11 +55,8 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Get TapTopUp API key from environment
-    const apiKey = process.env.TAPTOPUP_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json({ error: 'TapTopUp API not configured' }, { status: 500 });
-    }
+    // TapTopUp is only used for SKUs explicitly mapped as a fallback (see lib/razer-routing.ts)
+    const apiKey = process.env.TAPTOPUP_API_KEY || '';
 
     // Generate unique merchant transaction ID
     // Format: SEB + timestamp + random string + counter (if needed)
@@ -95,13 +96,70 @@ export async function POST(request: NextRequest) {
           walletId: customer.wallet.id,
           type: 'DEBIT',
           amount: amount,
-          description: `TapTopUp Purchase: SKU ${sku}`,
+          description: `Top-up purchase: SKU ${sku}`,
           reference: merchantTxnId
         }
       });
 
       return { transaction, updatedWallet };
     });
+
+    // Razer first: if this SKU is mapped and Razer takes the order, TapTopUp is not called.
+    // tryRazerOrder only reports `used: false` when Razer charged nothing.
+    const razer = await tryRazerOrder({ sku, userId, secondaryForm, price: price || amount });
+    if (razer.used) {
+      const updatedTransaction = await prisma.transaction.update({
+        where: { id: result.transaction.id },
+        data: {
+          status: razer.status,
+          supplier: 'RAZER',
+          trxId: razer.transactionId,
+          message: razer.needsReview ? `NEEDS REVIEW: ${razer.message}` : razer.message,
+        },
+      });
+
+      return NextResponse.json({
+        success: true,
+        refId: merchantTxnId,
+        orderId: razer.transactionId,
+        status: razer.status,
+        message: razer.status === 'SUKSES' ? 'Order created successfully' : 'Order is being processed',
+        transaction: updatedTransaction,
+        newWalletBalance: result.updatedWallet.balance,
+      });
+    }
+
+    if (razer.used === false && razer.razerOnly) {
+      const razerFailure = razer.reason;
+      // This item exists only at Razer, so there is no other supplier to try: refund and fail.
+      await prisma.$transaction(async (tx) => {
+        await tx.wallet.update({
+          where: { id: customer.wallet!.id },
+          data: { balance: { increment: amount } }
+        });
+        await tx.walletTransaction.create({
+          data: {
+            walletId: customer.wallet!.id,
+            type: 'REFUND',
+            amount: amount,
+            description: `Refund for failed order: ${razerFailure}`,
+            reference: merchantTxnId
+          }
+        });
+        await tx.transaction.update({
+          where: { id: result.transaction.id },
+          data: { status: 'GAGAL', supplier: 'RAZER', message: razerFailure }
+        });
+      });
+
+      return NextResponse.json({
+        success: false,
+        error: razerFailure,
+        refId: merchantTxnId,
+        status: 'GAGAL',
+        message: `Order could not be completed: ${razerFailure}. Amount refunded to wallet.`
+      }, { status: 400 });
+    }
 
     try {
       // Initialize TapTopUp service

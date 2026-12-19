@@ -1,6 +1,7 @@
 import TapTopUpCatalogClient, {
   TapTopUpCatalogClientGame,
 } from "./TapTopUpCatalogClient";
+import { getStorefrontGames, RAZER_CATALOG_SOURCE } from "@/lib/razer-catalog";
 
 interface TapTopUpSecondaryForm {
   value: string;
@@ -68,60 +69,27 @@ function buildGameImageUrl(gameName: string) {
 }
 
 export default async function TapTopUpCatalog() {
-  const apiKey = process.env.TAPTOPUP_API_KEY;
-
-  if (!apiKey) {
-    return (
-      <section className="py-12 text-center">
-        <div className="mx-auto max-w-3xl rounded-xl border border-yellow-200 bg-yellow-50 p-6 text-sm text-yellow-800">
-          <h2 className="mb-2 text-xl font-semibold">TapTopUp API key missing</h2>
-          <p>
-            Set <code className="font-mono">TAPTOPUP_API_KEY</code> in your environment to display the
-            games catalogue on the homepage.
-          </p>
-        </div>
-      </section>
-    );
-  }
-
+  // The storefront catalogue now comes from the Razer Gold Distribution Hub, not TapTopUp.
   try {
-    const gamesResult = await fetchTapTopUp<TapTopUpGame[]>("/games", apiKey);
-    const skusResult = await fetchTapTopUp<TapTopUpSku[]>("/skus", apiKey);
-
-    const skusByGame = new Map<string, TapTopUpSku[]>();
-    for (const sku of skusResult.data) {
-      if (!skusByGame.has(sku.gameCode)) {
-        skusByGame.set(sku.gameCode, []);
-      }
-      skusByGame.get(sku.gameCode)?.push(sku);
-    }
-
-    const games: TapTopUpCatalogClientGame[] = gamesResult.data
-      .map((game) => ({
-        ...game,
-        skus: (skusByGame.get(game.code) ?? []).sort((a, b) => a.skuName.localeCompare(b.skuName)),
-        imageUrl: buildGameImageUrl(game.name),
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const games: TapTopUpCatalogClientGame[] = await getStorefrontGames();
 
     return (
-      <TapTopUpCatalogClient games={games} sourceUrl={gamesResult.usedUrl} />
+      <TapTopUpCatalogClient games={games} sourceUrl={RAZER_CATALOG_SOURCE} />
     );
   } catch (error) {
     return (
       <section className="py-12">
         <div className="mx-auto max-w-3xl rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
-          <h2 className="mb-2 text-xl font-semibold">Failed to load TapTopUp catalogue</h2>
+          <h2 className="mb-2 text-xl font-semibold">Failed to load the games catalogue</h2>
           <p className="mb-2">
             {error instanceof Error ? error.message : "Unexpected error occurred while fetching games."}
           </p>
           <p>
-            Verify that your IP is whitelisted and the <code className="font-mono">TAPTOPUP_API_KEY</code>{" "}
-            environment variable is correct.
+            The Razer session may have expired. Run{" "}
+            <code className="font-mono">npm run razer -- seed-session</code> to sign in again.
           </p>
         </div>
       </section>
     );
   }
 }
-

@@ -122,7 +122,7 @@ export default function TapTopUpCatalogClient({
         </div>
 
         <footer className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-center text-xs text-gray-500">
-          Data source: TapTopUp API ({sourceUrl})
+          Data source: {sourceUrl}
         </footer>
       </div>
 

@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { tryRazerOrder } from '@/lib/razer-routing';
+
+// A Razer order waits for the delivery status, so allow more than the serverless default.
+export const maxDuration = 60;
 
 /**
  * TapTopUp Order Creation API (No Authentication Required)
@@ -63,6 +67,39 @@ export async function POST(request: NextRequest) {
       price: price || 0,
       merchantTxnId: finalMerchantTxnId
     });
+
+    // Razer first. This route takes no payment and no login, so Razer is only used here
+    // when guest orders are explicitly allowed; otherwise anyone could spend the Razer wallet.
+    const razer = await tryRazerOrder({
+      sku,
+      userId,
+      secondaryForm,
+      price,
+      blockedReason: process.env.RAZER_GUEST_ORDERS === 'true' ? undefined : 'Please sign in to place this order',
+    });
+    if (razer.used === false && razer.razerOnly) {
+      // Razer-catalogue item that Razer did not take: never pass its SKU on to TapTopUp.
+      return NextResponse.json({
+        success: false,
+        message: `Order could not be completed: ${razer.reason}`,
+        error: { code: 'RAZER_ORDER_FAILED', message: razer.reason },
+        merchantTxnId: finalMerchantTxnId
+      }, { status: 200 });
+    }
+    if (razer.used) {
+      return NextResponse.json({
+        success: true,
+        message: razer.status === 'SUKSES' ? 'Order created successfully' : 'Order is being processed',
+        response: {
+          orderId: razer.transactionId,
+          merchantTxnId: finalMerchantTxnId,
+          status: razer.status === 'SUKSES' ? 'success' : 'pending',
+          message: razer.message,
+        },
+        supplier: 'RAZER',
+        merchantTxnId: finalMerchantTxnId
+      }, { status: 200 });
+    }
 
     // Call TapTopUp API directly
     const tapTopUpUrl = 'https://taptopup.net/api/order';

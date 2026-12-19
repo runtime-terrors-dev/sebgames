@@ -101,7 +101,7 @@ function GameTopUpContent() {
 
     // Basic validation - you can enhance this with actual API call if TapTopUp provides user validation
     // For now, just check if it matches the format: numbers or numbers with parentheses
-    const userIdPattern = /^\d+(\([^)]+\))?$/;
+    const userIdPattern = /^\d+(\s*\([^)]+\))?$/;
     if (userIdPattern.test(inputUserId)) {
       setUserIdValid(true);
       setUserIdMessage('User ID format looks valid');

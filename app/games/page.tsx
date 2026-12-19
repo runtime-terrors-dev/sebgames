@@ -1,4 +1,5 @@
 import { Metadata } from "next";
+import { getStorefrontGames } from "@/lib/razer-catalog";
 
 interface RawGame {
   code: string;
@@ -25,103 +26,14 @@ interface GameWithSkus extends RawGame {
   }>;
 }
 
-const GAMES_ENDPOINTS = [
-  "https://taptopup.net/api/games",
-  "https://taptopup.net/api/development/games",
-];
-
-const SKUS_ENDPOINTS = [
-  "https://taptopup.net/api/skus",
-  "https://taptopup.net/api/development/skus",
-];
-
 export const metadata: Metadata = {
   title: "Games & SKUs",
 };
 
-async function fetchWithFallback<T>(urls: string[], token: string) {
-  let lastError: unknown;
-
-  for (const url of urls) {
-    try {
-      const response = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        cache: "no-store",
-      });
-
-      if (!response.ok) {
-        throw new Error(`Request failed with status ${response.status}`);
-      }
-
-      const data = (await response.json()) as T;
-      return { data, url };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError ?? new Error("Request failed");
-}
-
 async function loadGamesAndSkus() {
-  const apiKey = process.env.TAPTOPUP_API_KEY;
-
-  if (!apiKey) {
-    throw new Error("TAPTOPUP_API_KEY is not configured.");
-  }
-
-  const gamesResult = await fetchWithFallback<{
-    success: boolean;
-    message?: string;
-    response?: RawGame[];
-    error?: { message?: string };
-  }>(GAMES_ENDPOINTS, apiKey);
-
-  if (!gamesResult.data.success || !gamesResult.data.response) {
-    throw new Error(
-      gamesResult.data.error?.message ??
-        gamesResult.data.message ??
-        "Unable to load games."
-    );
-  }
-
-  const skusResult = await fetchWithFallback<{
-    success: boolean;
-    message?: string;
-    response?: RawSku[];
-    error?: { message?: string };
-  }>(SKUS_ENDPOINTS, apiKey);
-
-  if (!skusResult.data.success || !skusResult.data.response) {
-    throw new Error(
-      skusResult.data.error?.message ??
-        skusResult.data.message ??
-        "Unable to load SKUs."
-    );
-  }
-
-  const gameMap = new Map<string, GameWithSkus>();
-
-  for (const game of gamesResult.data.response) {
-    gameMap.set(game.code, {
-      ...game,
-      skus: [],
-    });
-  }
-
-  for (const sku of skusResult.data.response) {
-    const game = gameMap.get(sku.gameCode);
-    if (!game) continue;
-
-    game.skus.push({
-      sku: sku.sku,
-      skuName: sku.skuName,
-      status: sku.status,
-      price: sku.price,
-    });
-  }
+  // The catalogue comes from the Razer Gold Distribution Hub (see lib/razer-catalog.ts).
+  const games: GameWithSkus[] = await getStorefrontGames();
+  const gameMap = new Map(games.map((game) => [game.code, game]));
 
   const items = Array.from(gameMap.values()).sort((a, b) =>
     a.name.localeCompare(b.name)
